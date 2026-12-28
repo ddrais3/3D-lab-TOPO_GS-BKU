@@ -5011,6 +5011,7 @@
 
 return { group: spduGroup,
       measurementAnchors(){return [
+        ['TB3_P','TB3 SPDU positif daya',tb3PosStart],['TB3_N','TB3 SPDU negatif',tb3NegStart],['CONTROL_P','TB3 SPDU keluaran MCB 2A',tb3Mcb2AEnd],['CONTROL_N','Return suplai kontrol',tb3NegStart],
         ['BUS_P','Busbar SPDU (+)',new THREE.Vector3(7.15,8.72,frontMountZ+0.5)],['BUS_N','Busbar SPDU (−)',new THREE.Vector3(-13.65,8.72,frontMountZ+0.5)],
         ['K_IN_P','Kontaktor VSAT 2T1 / input (+)',vsat2T1Start],['K_IN_N','Kontaktor VSAT 6T3 / input (−)',vsat6T3Start],
         ['K_OUT_P','Kontaktor VSAT 1L1 / output (+)',vsat1L1Start],['K_OUT_N','Kontaktor VSAT 5L3 / output (−)',vsat5L3Start],
@@ -11919,17 +11920,18 @@ return { group: spduGroup,
       });
 
 
+      const METER_NODE_BY_ID=Object.freeze({'SPDU-MCB2-bawah':'MCB2_IN','SPDU-MCB2-atas':'MCB2_OUT','PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'});
       // Battery-only terminal graph: passive loads are not modelled as ideal shorts.
       function solveVsatCircuit(input){
         const parent=new Map();const root=n=>{if(!parent.has(n))parent.set(n,n);if(parent.get(n)!==n)parent.set(n,root(parent.get(n)));return parent.get(n);};
         const join=(a,b)=>parent.set(root(a),root(b));
-        const wires=[['BAT_P','TB1_P'],['BAT_N','TB1_N'],['TB1_P','DC1_IN'],['TB1_N','DC2_IN'],['DC1_OUT','BUS_P'],['DC2_OUT','BUS_N'],['BUS_P','MCB2_IN'],['MCB2_OUT','CONTROL_P'],['BUS_N','CONTROL_N'],['BUS_P','K_IN_P'],['BUS_N','K_IN_N'],['K_OUT_P','UK_P'],['K_OUT_N','SENSOR_IN'],['SENSOR_IN','SENSOR_OUT'],['SENSOR_OUT','UK_N'],['UK_N','MCB4_IN'],['UK_P','BOX_UK_P'],['BOX_UK_P','VSAT_P'],['MCB4_OUT','VSAT_N']];
+        const wires=[['BAT_P','TB1_P'],['BAT_N','TB1_N'],['TB1_P','DC1_IN'],['TB1_N','DC2_IN'],['DC1_OUT','BUS_P'],['DC2_OUT','BUS_N'],['BUS_P','TB3_P'],['BUS_N','TB3_N'],['BUS_P','MCB2_IN'],['MCB2_OUT','CONTROL_P'],['BUS_N','CONTROL_N'],['TB3_P','K_IN_P'],['TB3_N','K_IN_N'],['K_OUT_P','UK_P'],['K_OUT_N','SENSOR_IN'],['SENSOR_IN','SENSOR_OUT'],['SENSOR_OUT','UK_N'],['UK_N','MCB4_IN'],['UK_P','BOX_UK_P'],['BOX_UK_P','VSAT_P'],['MCB4_OUT','VSAT_N']];
         for(const device of ['MODEM','ROUTER','FAN'])wires.push(['VSAT_P',device+'_P'],['VSAT_N',device+'_N']);
         wires.forEach(([a,b])=>join(a,b));if(input.dc1)join('DC1_IN','DC1_OUT');if(input.dc2)join('DC2_IN','DC2_OUT');
         const coil=input.source&&input.dc1&&input.dc2&&input.mcb2&&input.converter&&input.board&&input.permit;
         if(coil){join('K_IN_P','K_OUT_P');join('K_IN_N','K_OUT_N');}if(input.mcb4)join('MCB4_IN','MCB4_OUT');if(input.mcb2)join('MCB2_IN','MCB2_OUT');
         function potential(node){const key=root(node);if(!input.source)return null;if(key===root('BAT_P'))return 0;if(key===root('BAT_N'))return -50;return null;}
-        function measure(red,black){if(!red||!black)return null;if(root(red)===root(black))return 0;const r=potential(red),b=potential(black);return r===null||b===null?null:r-b;}
+        function measure(red,black){if(!red||!black||!parent.has(red)||!parent.has(black))return null;if(root(red)===root(black))return 0;const r=potential(red),b=potential(black);return r===null||b===null?null:r-b;}
         return {measure,potential,coil};
       }
 
@@ -11967,7 +11969,7 @@ return { group: spduGroup,
         mcbBoxes.forEach(({box,title},id)=>{if(box.isEmpty())return;for(const side of ['atas','bawah']){
           const marker=new THREE.Mesh(new THREE.SphereGeometry(0.010,12,8),new THREE.MeshBasicMaterial({color:side==='atas'?0xf97316:0x38bdf8,depthTest:false}));
           marker.position.set(box.getCenter(new THREE.Vector3()).x,side==='atas'?box.max.y-0.004:box.min.y+0.004,box.max.z+0.012);
-          marker.renderOrder=1001;marker.userData.meterPoint={id:id+'-'+side,label:title+' · terminal '+side};mcbMarkers.add(marker);
+          marker.renderOrder=1001;marker.userData.meterPoint={id:id+'-'+side,node:METER_NODE_BY_ID[id+'-'+side],label:title+' · terminal '+side};mcbMarkers.add(marker);
         }});
         function addTerminalPoint(node,label,position){const marker=new THREE.Mesh(new THREE.SphereGeometry(0.006,10,8),new THREE.MeshBasicMaterial({color:0x22d3a5,depthTest:false}));marker.position.copy(position);marker.renderOrder=1001;marker.userData.meterPoint={id:'NODE-'+node,node,label};mcbMarkers.add(marker);}
         mountedSPDU.measurementAnchors().forEach(p=>addTerminalPoint(p.node,p.label,p.position));
@@ -11976,16 +11978,19 @@ return { group: spduGroup,
         for(const [device,prefix] of [['MODEM','PWR-HUGHES-'],['ROUTER','PWR-RTR-VSAT-LEAD-'],['FAN','PWR-FAN-VSAT-']]){
           for(const [suffix,pol] of [['POS0','P'],['NEG48','N']]){let wire=null;scene.traverse(o=>{if(!wire&&o.userData.inspectMeta?.id===prefix+suffix&&o.geometry?.parameters?.path)wire=o;});if(wire){const pos=wire.localToWorld(wire.geometry.parameters.path.getPoint(0));addTerminalPoint(device+'_'+pol,device+' input '+(pol==='P'?'+0V':'−48V'),pos);}}
         }
+        for(const [id,node,label] of [['PWR-UK10-1','BOX_UK_P','UK10 positif VSAT · box MCB'],['PWR-TB-VSAT-NEG48','VSAT_N','Terminal rak VSAT −48V'],['PWR-TB-VSAT-POS0','VSAT_P','Terminal rak VSAT +0V']]){
+          const box=new THREE.Box3();scene.traverse(o=>{if(o.isMesh&&o.userData.inspectMeta?.id===id)box.expandByObject(o);});if(!box.isEmpty())addTerminalPoint(node,label,box.getCenter(new THREE.Vector3()));
+        }
         const points=[
-          [/^PWR-TB1-BPNC$/,'TB1 BPNC'],[/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-\d+$/,'UK10 Box MCB'],[/^GND-BUSBAR-BPNC$/,'Busbar grounding']
+          [/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-1$/,'UK10 VSAT Box MCB']
         ];
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
         function meterReading(){
           if(q('mode').value==='OFF')return {value:'',hint:'Alat ukur dimatikan.'};
           if(!probes.black||!probes.red)return {value:'—',hint:'Tempel probe hitam dan merah pada dua titik ukur.'};
           if(q('mode').value!=='VDC')return {value:'—',hint:'Pembacaan simulasi saat ini tersedia pada mode V DC.'};
-          if(probes.black.id===probes.red.id)return {value:'0,0 V',hint:'Kedua probe berada pada titik yang sama.'};
-          const nodeOf=point=>point.node||({'SPDU-MCB2-bawah':'MCB2_IN','SPDU-MCB2-atas':'MCB2_OUT','PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'})[point.id];
+          
+          const nodeOf=point=>point.node||METER_NODE_BY_ID[point.id];
           const red=nodeOf(probes.red),black=nodeOf(probes.black);if(!red||!black)return {value:'—',hint:'Titik ini belum termasuk jaringan baterai → VSAT.'};
           const settings=learningLab.electricalSettings();
           const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn()});
@@ -12000,7 +12005,7 @@ return { group: spduGroup,
           if(panel.hidden)return;event.preventDefault();menu.hidden=true;
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
           const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
-          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
+          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,node:METER_NODE_BY_ID[meta.id],label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
         });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){syncProbeVisuals();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
       })();
 
