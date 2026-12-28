@@ -133,6 +133,15 @@
     #lab-route strong,#lab-route small{display:block;overflow-wrap:anywhere;}
     #lab-route strong{font-size:11px;color:#183b50;}#lab-route small{margin-top:4px;}
     #lab-status{white-space:pre-line;}#lab-sim-controls label{display:flex;gap:8px;align-items:center;padding:6px 0;}#learning-lab button:disabled{opacity:.45;cursor:not-allowed;}
+    #meter-ui[hidden],#meter-point-menu[hidden]{display:none!important}
+    #meter-ui{position:fixed;z-index:95;right:14px;top:92px;width:min(350px,calc(100vw - 28px));max-height:calc(100vh - 110px);overflow:auto;background:#f4f8fa;color:#17364b;border:1px solid #b6cdd9;border-radius:15px;box-shadow:0 12px 38px #07192755;font:12px system-ui,sans-serif}
+    #meter-ui header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#153c52;color:white}#meter-ui h2{font-size:15px;margin:0}#meter-ui header button{background:#ffffff24;color:white;border:1px solid #ffffff55;border-radius:6px;padding:6px;cursor:pointer}
+    #meter-ui .meter-inner{padding:14px}#meter-ui .meter-shell{position:relative;width:170px;margin:0 auto 14px;padding:52px 13px 18px;border:6px solid #d62c2d;border-radius:44px 44px 25px 25px;background:#252a30;color:white;box-shadow:inset 0 0 0 5px #41484e,0 10px 20px #1a314344}
+    #meter-ui .meter-jaw{position:absolute;top:-45px;left:30px;width:96px;height:86px;border:19px solid #e6332b;border-bottom:0;border-radius:56px 56px 0 0;background:transparent}#meter-ui .meter-brand{text-align:center;font-weight:800;letter-spacing:1px;font-size:10px}
+    #meter-ui .meter-dial{display:grid;place-items:center;width:76px;height:76px;margin:9px auto;border:10px solid #444;border-radius:50%;background:#d82b27;color:white;font-weight:800}#meter-ui .meter-display{font:700 26px monospace;background:#b7d0c8;color:#213536;text-align:right;padding:6px;border:4px solid #181b20;border-radius:4px}#meter-ui .meter-jacks{display:flex;justify-content:space-around;margin-top:12px;font-size:10px}#meter-ui .meter-jacks span{border:5px solid #111;border-radius:50%;padding:5px;background:#454d53}#meter-ui .meter-jacks span:last-child{border-color:#d72d2d}
+    #meter-ui label{display:block;margin:9px 0 4px;font-weight:700}#meter-ui select,#meter-ui button{font:inherit}#meter-ui select{width:100%;padding:8px;border:1px solid #b6ccd8;border-radius:7px;background:white;color:#17364b}#meter-ui .probe-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.probe-row div{padding:9px;border-radius:7px;background:white;border:1px solid #c9dce6}.probe-row strong{display:block}.probe-row small{display:block;overflow-wrap:anywhere;margin-top:4px}.probe-black{color:#1b2732}.probe-red{color:#d22d2d}#meter-ui p{line-height:1.5;color:#526a7a}
+    #meter-point-menu{position:fixed;z-index:110;min-width:180px;background:#142a3a;color:white;padding:7px;border:1px solid #3c7996;border-radius:8px;box-shadow:0 8px 25px #0006}#meter-point-menu button{display:block;width:100%;text-align:left;padding:9px;background:transparent;border:0;color:white;cursor:pointer}#meter-point-menu button:hover{background:#165f7d}#meter-point-menu small{display:block;padding:6px;color:#9dd9eb}
+    @media(max-width:900px){#meter-ui{top:146px;max-height:calc(100vh - 158px)}}
   </style>
 </head>
 <body>
@@ -222,6 +231,7 @@
         <button id="btn-toggle-dims" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Dimensi (mm)</button>
         <label class="tool-select-label">Pintu kabinet <select id="tool-cabinet-state" class="btn-cad text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800"><option value="closed">Tertutup</option><option value="open">Terbuka</option><option value="hidden">Sembunyikan</option><option value="mixed" disabled>Sebagian terbuka</option></select></label>
         <button id="btn-measure" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Ukur jarak</button>
+        <button id="btn-meter-ui" type="button" aria-controls="meter-ui" aria-expanded="false" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Alat Ukur</button>
         <button id="btn-learning-lab" type="button" aria-controls="learning-lab" aria-expanded="false" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Lab Interaktif</button>
       </div>
     </div>
@@ -11901,6 +11911,28 @@ return { group: spduGroup,
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
+
+      const meterUI=(()=>{
+        const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
+        panel.innerHTML=`<header><h2>Alat Ukur · ANENG</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-shell"><div class="meter-jaw"></div><div class="meter-brand">ANENG · CLAMP METER</div><div class="meter-dial" id="meter-dial">V⎓</div><div class="meter-display" id="meter-display">—</div><div class="meter-jacks"><span>COM</span><span>V Ω</span></div></div><label for="meter-mode">Posisi selektor</label><select id="meter-mode"><option value="VDC">V DC · tegangan baterai</option><option value="VAC">V AC</option><option value="ACA">A AC · rahang</option><option value="OHM">Ω · resistansi</option><option value="HZ">Hz · frekuensi</option><option value="OFF">OFF</option></select><label>Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur pada model, lalu pilih probe. Tegangan baterai acuan sementara: 50,0 V DC.</p></div>`;
+        const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
+        document.body.append(panel,menu);const q=id=>panel.querySelector('#meter-'+id),toggle=document.getElementById('btn-meter-ui');
+        const probes={black:null,red:null};let candidate=null;
+        const points=[
+          [/^PWR-TB1-BPNC$/,'TB1 BPNC'],[/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-\d+$/,'UK10 Box MCB'],[/^GND-BUSBAR-BPNC$/,'Busbar grounding']
+        ];
+        function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
+        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];q('display').textContent=q('mode').value==='OFF'?'':probes.black&&probes.red?'—':'—';q('hint').textContent=probes.black&&probes.red?'Kedua probe terpasang. Pembacaan akan aktif setelah logika titik ukur dihubungkan.':'Klik kanan titik ukur pada model, lalu pilih probe. Tegangan baterai acuan sementara: 50,0 V DC.';}
+        function show(visible){panel.hidden=!visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
+        toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);q('mode').onchange=refresh;
+        menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;refresh();});
+        renderer.domElement.addEventListener('contextmenu',event=>{
+          if(panel.hidden)return;event.preventDefault();menu.hidden=true;
+          const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
+          const hit=caster.intersectObjects(inspectableObjects,false)[0];if(!hit||!labelFor(hit.object.userData.inspectMeta))return;
+          const meta=hit.object.userData.inspectMeta;candidate={id:meta.id,label:labelFor(meta)};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
+        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show};
+      })();
 
       const learningLab=(()=>{
         const routes=[
