@@ -11918,6 +11918,22 @@ return { group: spduGroup,
         const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
         document.body.append(panel,menu);const q=id=>panel.querySelector('#meter-'+id),toggle=document.getElementById('btn-meter-ui');
         const probes={black:null,red:null};let candidate=null;
+        const probeVisuals=new THREE.Group();scene.add(probeVisuals);
+        const metal=new THREE.MeshStandardMaterial({color:0xbcc6cc,metalness:0.85,roughness:0.2});
+        const probeStyles={black:new THREE.MeshStandardMaterial({color:0x20252b,roughness:0.5}),red:new THREE.MeshStandardMaterial({color:0xd82e2e,roughness:0.5})};
+        const wireStyles={black:new THREE.MeshStandardMaterial({color:0x111419,roughness:0.65}),red:new THREE.MeshStandardMaterial({color:0xbd2025,roughness:0.65})};
+        const probeModels={};
+        for(const color of ['black','red']){
+          const model=new THREE.Group();model.visible=false;probeVisuals.add(model);probeModels[color]=model;
+          // The tip starts at the selected terminal. The handle projects toward the viewer.
+          const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.0022,0.0045,0.055,10),metal);shaft.rotation.x=Math.PI/2;shaft.position.z=0.029;model.add(shaft);
+          const collar=new THREE.Mesh(new THREE.CylinderGeometry(0.009,0.009,0.012,16),probeStyles[color]);collar.rotation.x=Math.PI/2;collar.position.z=0.062;model.add(collar);
+          const handle=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.011,0.075,16),probeStyles[color]);handle.rotation.x=Math.PI/2;handle.position.z=0.103;model.add(handle);
+          const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.011,0.006,16),probeStyles[color]);grip.rotation.x=Math.PI/2;grip.position.z=0.14;model.add(grip);
+          const wireCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0.143),new THREE.Vector3(color==='red'?0.025:-0.025,-0.025,0.19),new THREE.Vector3(color==='red'?0.035:-0.035,-0.085,0.21)]);
+          model.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve,24,0.0025,6,false),wireStyles[color]));
+        }
+        function syncProbeVisuals(){for(const color of ['black','red']){const model=probeModels[color],point=probes[color];model.visible=!!point?.position;if(point?.position)model.position.copy(point.position);}}
         const mcbMarkers=new THREE.Group();mcbMarkers.visible=false;scene.add(mcbMarkers);
         scene.updateMatrixWorld(true);
         const mcbBoxes=new Map();
@@ -11956,14 +11972,14 @@ return { group: spduGroup,
           return {value:'—',hint:'Pasangan titik ini belum memiliki peta tegangan. Pilih terminal DC IN SPDU (+) dan (−).'};
         }
         function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
-        function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
+        function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
         toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);q('mode').onchange=refresh;
-        menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;refresh();});
+        menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;syncProbeVisuals();refresh();});
         renderer.domElement.addEventListener('contextmenu',event=>{
           if(panel.hidden)return;event.preventDefault();menu.hidden=true;
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
           const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
-          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point||{id:meta.id,label:labelFor(meta)};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
+          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
         });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){const reading=meterReading();if(q('display').textContent!==reading.value)refresh();}}};
       })();
 
