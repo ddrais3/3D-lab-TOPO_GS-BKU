@@ -11933,7 +11933,7 @@ return { group: spduGroup,
           const wireCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0.143),new THREE.Vector3(color==='red'?0.025:-0.025,-0.025,0.19),new THREE.Vector3(color==='red'?0.035:-0.035,-0.085,0.21)]);
           model.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve,24,0.0025,6,false),wireStyles[color]));
         }
-        function syncProbeVisuals(){for(const color of ['black','red']){const model=probeModels[color],point=probes[color];model.visible=!!point?.position;if(point?.position)model.position.copy(point.position);}}
+        function syncProbeVisuals(){for(const color of ['black','red']){const model=probeModels[color],point=probes[color];model.visible=!!point?.position;if(point?.position){model.position.copy(point.position);const towardCamera=camera.position.clone().sub(point.position).normalize();model.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),towardCamera);}}}
         const mcbMarkers=new THREE.Group();mcbMarkers.visible=false;scene.add(mcbMarkers);
         scene.updateMatrixWorld(true);
         const mcbBoxes=new Map();
@@ -11980,7 +11980,7 @@ return { group: spduGroup,
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
           const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
           const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
-        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){const reading=meterReading();if(q('display').textContent!==reading.value)refresh();}}};
+        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){syncProbeVisuals();const reading=meterReading();if(q('display').textContent!==reading.value)refresh();}}};
       })();
 
       const learningLab=(()=>{
