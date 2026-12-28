@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const html=fs.readFileSync('TOPO-SPDU.html','utf8');new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+const html=fs.readFileSync(fs.existsSync('TOPO-SPDU.html')?'TOPO-SPDU.html':'index.html','utf8');new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
 const c={};vm.createContext(c);vm.runInContext(html.slice(html.indexOf('      const METER_NODE_BY_ID='),html.indexOf('      const meterUI='))+'globalThis.mapping=METER_NODE_BY_ID;',c);
 const base={source:true,dc1:true,dc2:true,mcb2:true,converter:true,board:true,permit:true,mcb4:true};
 const nodes=['BAT_P','BAT_N','TB1_P','TB1_N','DC1_IN','DC2_IN','DC1_OUT','DC2_OUT','BUS_P','BUS_N','TB3_P','TB3_N','MCB2_IN','MCB2_OUT','CONTROL_P','CONTROL_N','K_IN_P','K_IN_N','K_OUT_P','K_OUT_N','SENSOR_IN','SENSOR_OUT','UK_P','UK_N','BOX_UK_P','MCB4_IN','MCB4_OUT','VSAT_P','VSAT_N','MODEM_P','MODEM_N','ROUTER_P','ROUTER_N','FAN_P','FAN_N'];
