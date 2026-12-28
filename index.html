@@ -11936,7 +11936,26 @@ return { group: spduGroup,
           [/^PWR-TB1-BPNC$/,'TB1 BPNC'],[/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-\d+$/,'UK10 Box MCB'],[/^GND-BUSBAR-BPNC$/,'Busbar grounding']
         ];
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
-        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];q('display').textContent=q('mode').value==='OFF'?'':probes.black&&probes.red?'—':'—';q('hint').textContent=probes.black&&probes.red?'Kedua probe terpasang. Pembacaan akan aktif setelah logika titik ukur dihubungkan.':'Klik kanan titik berwarna di terminal MCB (oranye atas, biru bawah), lalu pilih probe. Acuan baterai sementara: 50,0 V DC.';}
+        function meterReading(){
+          if(q('mode').value==='OFF')return {value:'',hint:'Alat ukur dimatikan.'};
+          if(!probes.black||!probes.red)return {value:'—',hint:'Tempel probe hitam dan merah pada dua titik ukur.'};
+          if(q('mode').value!=='VDC')return {value:'—',hint:'Pembacaan simulasi saat ini tersedia pada mode V DC.'};
+          if(probes.black.id===probes.red.id)return {value:'0,0 V',hint:'Kedua probe berada pada titik yang sama.'};
+          // The 50 V source is known only for the two DC IN SPDU poles. Other nodes need circuit mapping.
+          const pole=point=>{const label=point.label||'';if(!/^(?:SPDU-|PWR-MCB-DC[12]-)/.test(point.id)||!/MCB 125A/i.test(label)||!/DC IN SPDU/i.test(label))return null;
+            return /(?:\(\+\)|#1)/.test(label)?'positive':/(?:\(−\)|\(-\)|#2)/.test(label)?'negative':null;};
+          const blackPole=pole(probes.black),redPole=pole(probes.red);
+          if(blackPole&&redPole&&blackPole!==redPole){
+            const blackSide=probes.black.id.endsWith('-atas')?'output':'input';
+            const redSide=probes.red.id.endsWith('-atas')?'output':'input';
+            if(blackSide!==redSide)return {value:'—',hint:'Pilih kedua probe pada sisi yang sama: terminal atas atau bawah MCB 125A.'};
+            const connected=bpncState.mcb125LeftOn&&bpncState.mcb125RightOn;
+            if(blackSide==='output'&&!connected)return {value:'0,0 V',hint:'Keluaran SPDU terputus: satu atau kedua MCB 125A OFF. Ini nilai simulasi untuk jalur tanpa suplai; terminal nyata dapat mengambang.'};
+            return {value:redPole==='positive'?'50,0 V':'−50,0 V',hint:blackSide==='input'?'Sisi input tetap membaca acuan baterai 50,0 V meski MCB OFF.':'Sisi output tersambung melalui kedua MCB 125A. Acuan sementara 50,0 V DC.'};
+          }
+          return {value:'—',hint:'Pasangan titik ini belum memiliki peta tegangan. Pilih terminal DC IN SPDU (+) dan (−).'};
+        }
+        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
         toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);q('mode').onchange=refresh;
         menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;refresh();});
@@ -11945,7 +11964,7 @@ return { group: spduGroup,
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
           const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
           const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point||{id:meta.id,label:labelFor(meta)};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
-        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show};
+        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){const reading=meterReading();if(q('display').textContent!==reading.value)refresh();}}};
       })();
 
       const learningLab=(()=>{
@@ -12108,6 +12127,7 @@ return { group: spduGroup,
         requestAnimationFrame(animate);
         if (mountedSPDU) mountedSPDU.update();
         learningLab.update();
+        meterUI.update();
         const dt = clock.getDelta();
         const elapsed = clock.getElapsedTime();
 
