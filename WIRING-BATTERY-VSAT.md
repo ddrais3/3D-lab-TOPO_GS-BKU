@@ -73,3 +73,10 @@ Verifikasi penghubung TB6 pin 4–3 dan pole TB3. Setelah itu implementasikan gr
 35 node jalur baterai–VSAT dipakai oleh solver. TB3 daya positif, negatif, dan keluaran MCB 2A dipisahkan. UI memakai satu pemetaan ID terminal. Titik anonim tidak dianggap otomatis 0 V.
 Validasi: 20 kasus acuan, 256 kombinasi status, 313.600 pasangan probe dan pembalikan polaritas. Skrip uji: tests/meter-circuit.cjs.
 Belum ada model impedansi beban atau sumber PV kedua; titik terisolasi antarjaringan tetap tidak terdefinisi. Visual penempatan marker belum diverifikasi di browser.
+
+
+## Ekstensi BTS
+TB3 → kontaktor BTS 2T1/6T3 → kontak 1L1/5L3 → UK10 BTS+ dan sensor TB6 pin 6–5 → UK10 BTS− → MCB 10A atas/bawah dan UK10 box BTS+ → BTS_P/BTS_N. Sensor diperlakukan sebagai jalur utuh dengan drop ideal 0 V, paralel dengan model VSAT.
+Pemicu LVD bersama mengaktifkan kedua kontaktor; MCB 4A dan 10A memutus cabang masing-masing secara independen.
+Beban BTS dimodelkan pada keluaran distribusi box MCB, karena terminal perangkat BTS fisik dan kabel akhir belum lengkap di model.
+Validasi: 48 node, 30 kasus acuan, 512 kombinasi status, 1.179.648 pasangan probe.
