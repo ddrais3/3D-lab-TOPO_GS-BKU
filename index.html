@@ -5010,6 +5010,13 @@
 
 
 return { group: spduGroup,
+      measurementAnchors(){return [
+        ['BUS_P','Busbar SPDU (+)',new THREE.Vector3(7.15,8.72,frontMountZ+0.5)],['BUS_N','Busbar SPDU (−)',new THREE.Vector3(-13.65,8.72,frontMountZ+0.5)],
+        ['K_IN_P','Kontaktor VSAT 2T1 / input (+)',vsat2T1Start],['K_IN_N','Kontaktor VSAT 6T3 / input (−)',vsat6T3Start],
+        ['K_OUT_P','Kontaktor VSAT 1L1 / output (+)',vsat1L1Start],['K_OUT_N','Kontaktor VSAT 5L3 / output (−)',vsat5L3Start],
+        ['SENSOR_IN','TB6 pin 4 / sensor arus masuk',tb6Pin4End],['SENSOR_OUT','TB6 pin 3 / sensor arus keluar',lvdTb6Pin3Start],
+        ['UK_P','UK10 SPDU VSAT (+)',ukVsatPosEnd],['UK_N','UK10 SPDU VSAT (−)',ukVsatNegEnd]
+      ].map(([node,label,position])=>({node,label,position:spduGroup.localToWorld(position.clone())}));},
       getControlMcbOn(){return mcb2ACenter.userData.isOn;},
       setControlMcbOn(value){if(mcb2ACenter.userData.isOn!==Boolean(value))mcb2ACenter.userData.toggle();const meta=mcbTagMap.get(mcb2ACenter);updateComponentTagLabel(meta.entry,`MCB 2A [${value?'ON':'OFF'}]`,value?meta.onColor:'#ef4444');},
       connectMcbBoxLoad(points, label, color, laneIndex) {
@@ -11912,6 +11919,20 @@ return { group: spduGroup,
       });
 
 
+      // Battery-only terminal graph: passive loads are not modelled as ideal shorts.
+      function solveVsatCircuit(input){
+        const parent=new Map();const root=n=>{if(!parent.has(n))parent.set(n,n);if(parent.get(n)!==n)parent.set(n,root(parent.get(n)));return parent.get(n);};
+        const join=(a,b)=>parent.set(root(a),root(b));
+        const wires=[['BAT_P','TB1_P'],['BAT_N','TB1_N'],['TB1_P','DC1_IN'],['TB1_N','DC2_IN'],['DC1_OUT','BUS_P'],['DC2_OUT','BUS_N'],['BUS_P','K_IN_P'],['BUS_N','K_IN_N'],['K_OUT_P','UK_P'],['K_OUT_N','SENSOR_IN'],['SENSOR_IN','SENSOR_OUT'],['SENSOR_OUT','UK_N'],['UK_N','MCB4_IN'],['UK_P','BOX_UK_P'],['BOX_UK_P','VSAT_P'],['MCB4_OUT','VSAT_N']];
+        for(const device of ['MODEM','ROUTER','FAN'])wires.push(['VSAT_P',device+'_P'],['VSAT_N',device+'_N']);
+        wires.forEach(([a,b])=>join(a,b));if(input.dc1)join('DC1_IN','DC1_OUT');if(input.dc2)join('DC2_IN','DC2_OUT');
+        const coil=input.source&&input.dc1&&input.dc2&&input.mcb2&&input.converter&&input.board&&input.permit;
+        if(coil){join('K_IN_P','K_OUT_P');join('K_IN_N','K_OUT_N');}if(input.mcb4)join('MCB4_IN','MCB4_OUT');
+        function potential(node){const key=root(node);if(!input.source)return null;if(key===root('BAT_P'))return 0;if(key===root('BAT_N'))return -50;return null;}
+        function measure(red,black){if(!red||!black)return null;if(root(red)===root(black))return 0;const r=potential(red),b=potential(black);return r===null||b===null?null:r-b;}
+        return {measure,potential,coil};
+      }
+
       const meterUI=(()=>{
         const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
         panel.innerHTML=`<header><h2>Alat Ukur · ANENG</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-shell"><div class="meter-jaw"></div><div class="meter-brand">ANENG · CLAMP METER</div><div class="meter-dial" id="meter-dial">V⎓</div><div class="meter-display" id="meter-display">—</div><div class="meter-jacks"><span>COM</span><span>V Ω</span></div></div><label for="meter-mode">Posisi selektor</label><select id="meter-mode"><option value="VDC">V DC · tegangan baterai</option><option value="VAC">V AC</option><option value="ACA">A AC · rahang</option><option value="OHM">Ω · resistansi</option><option value="HZ">Hz · frekuensi</option><option value="OFF">OFF</option></select><label>Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik berwarna di terminal MCB (oranye atas, biru bawah), lalu pilih probe. Acuan baterai sementara: 50,0 V DC.</p></div>`;
@@ -11948,6 +11969,13 @@ return { group: spduGroup,
           marker.position.set(box.getCenter(new THREE.Vector3()).x,side==='atas'?box.max.y-0.004:box.min.y+0.004,box.max.z+0.012);
           marker.renderOrder=1001;marker.userData.meterPoint={id:id+'-'+side,label:title+' · terminal '+side};mcbMarkers.add(marker);
         }});
+        function addTerminalPoint(node,label,position){const marker=new THREE.Mesh(new THREE.SphereGeometry(0.006,10,8),new THREE.MeshBasicMaterial({color:0x22d3a5,depthTest:false}));marker.position.copy(position);marker.renderOrder=1001;marker.userData.meterPoint={id:'NODE-'+node,node,label};mcbMarkers.add(marker);}
+        mountedSPDU.measurementAnchors().forEach(p=>addTerminalPoint(p.node,p.label,p.position));
+        scene.traverse(o=>{const match=/^BPNC-TB1-BAT-(24|1)$/.exec(o.name||'');if(!match||!o.geometry?.parameters?.path)return;const pol=match[1]==='24'?'P':'N';addTerminalPoint('TB1_'+pol,'TB1 BPNC '+(pol==='P'?'(+)':'(−)'),o.localToWorld(o.geometry.parameters.path.getPoint(0)));addTerminalPoint('BAT_'+pol,'Ujung bank baterai '+(pol==='P'?'(+)':'(−)'),o.localToWorld(o.geometry.parameters.path.getPoint(1)));});
+
+        for(const [device,prefix] of [['MODEM','PWR-HUGHES-'],['ROUTER','PWR-RTR-VSAT-LEAD-'],['FAN','PWR-FAN-VSAT-']]){
+          for(const [suffix,pol] of [['POS0','P'],['NEG48','N']]){let wire=null;scene.traverse(o=>{if(!wire&&o.userData.inspectMeta?.id===prefix+suffix&&o.geometry?.parameters?.path)wire=o;});if(wire){const pos=wire.localToWorld(wire.geometry.parameters.path.getPoint(0));addTerminalPoint(device+'_'+pol,device+' input '+(pol==='P'?'+0V':'−48V'),pos);}}
+        }
         const points=[
           [/^PWR-TB1-BPNC$/,'TB1 BPNC'],[/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-\d+$/,'UK10 Box MCB'],[/^GND-BUSBAR-BPNC$/,'Busbar grounding']
         ];
@@ -11957,19 +11985,12 @@ return { group: spduGroup,
           if(!probes.black||!probes.red)return {value:'—',hint:'Tempel probe hitam dan merah pada dua titik ukur.'};
           if(q('mode').value!=='VDC')return {value:'—',hint:'Pembacaan simulasi saat ini tersedia pada mode V DC.'};
           if(probes.black.id===probes.red.id)return {value:'0,0 V',hint:'Kedua probe berada pada titik yang sama.'};
-          // The 50 V source is known only for the two DC IN SPDU poles. Other nodes need circuit mapping.
-          const pole=point=>{const label=point.label||'';if(!/^(?:SPDU-|PWR-MCB-DC[12]-)/.test(point.id)||!/MCB 125A/i.test(label)||!/DC IN SPDU/i.test(label))return null;
-            return /(?:\(\+\)|#1)/.test(label)?'positive':/(?:\(−\)|\(-\)|#2)/.test(label)?'negative':null;};
-          const blackPole=pole(probes.black),redPole=pole(probes.red);
-          if(blackPole&&redPole&&blackPole!==redPole){
-            const blackSide=probes.black.id.endsWith('-atas')?'output':'input';
-            const redSide=probes.red.id.endsWith('-atas')?'output':'input';
-            if(blackSide!==redSide)return {value:'—',hint:'Pilih kedua probe pada sisi yang sama: terminal atas atau bawah MCB 125A.'};
-            const connected=bpncState.mcb125LeftOn&&bpncState.mcb125RightOn;
-            if(blackSide==='output'&&!connected)return {value:'0,0 V',hint:'Keluaran SPDU terputus: satu atau kedua MCB 125A OFF. Ini nilai simulasi untuk jalur tanpa suplai; terminal nyata dapat mengambang.'};
-            return {value:redPole==='positive'?'50,0 V':'−50,0 V',hint:blackSide==='input'?'Sisi input tetap membaca acuan baterai 50,0 V meski MCB OFF.':'Sisi output tersambung melalui kedua MCB 125A. Acuan sementara 50,0 V DC.'};
-          }
-          return {value:'—',hint:'Pasangan titik ini belum memiliki peta tegangan. Pilih terminal DC IN SPDU (+) dan (−).'};
+          const nodeOf=point=>point.node||({'PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'})[point.id];
+          const red=nodeOf(probes.red),black=nodeOf(probes.black);if(!red||!black)return {value:'—',hint:'Titik ini belum termasuk jaringan baterai → VSAT.'};
+          const settings=learningLab.electricalSettings();
+          const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn()});
+          const reading=circuit.measure(red,black);
+          return reading===null?{value:'—',hint:'Titik mengambang: hubungan ke sumber terputus. Potensial beban terisolasi belum ditentukan.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Baterai 50,0 V · kontaktor VSAT '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
         }
         function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
@@ -11980,7 +12001,7 @@ return { group: spduGroup,
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
           const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
           const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
-        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){syncProbeVisuals();const reading=meterReading();if(q('display').textContent!==reading.value)refresh();}}};
+        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){syncProbeVisuals();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
       })();
 
       const learningLab=(()=>{
@@ -12061,7 +12082,7 @@ return { group: spduGroup,
           const upstream=!input.source?'Suplai busbar hilang':!input.mcb2?'MCB 2A OFF':!input.converter?'Output converter 48→12V hilang':!input.board?'Suplai board LVD terputus':!input.permit?'LVD memutus beban':'';
           return {dc12,dc5,board,contactor,vsat:input.source&&contactor&&input.mcb4,bts:input.source&&contactor&&input.mcb10,upstream};
         }
-        function powerState(){return evaluatePower({...sim,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});}
+        function powerState(){return evaluatePower({...sim,source:sim.source&&bpncState.mcb125LeftOn&&bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});}
         const power=()=>powerState().vsat;
         const controlsSpec=[['source','Suplai busbar 48V tersedia'],['converter','Converter 48→12V berfungsi'],['stepdown','Penurun 12→5V berfungsi'],['board','Suplai ke board LVD tersambung'],['permit','LVD mengizinkan beban']];
         const simInputs={};controlsSpec.forEach(([key,labelText])=>{const label=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span');input.type='checkbox';input.checked=sim[key];text.textContent=labelText;input.onchange=()=>sim[key]=input.checked;label.append(input,text);el('sim-controls').appendChild(label);simInputs[key]=input;});
@@ -12135,7 +12156,7 @@ return { group: spduGroup,
             if(follow.t>=1){follow.index++;follow.t=0;if(follow.index>=follow.curves.length){follow=null;el('hint').textContent='Penelusuran selesai.';}}
           }
         }
-        return {update,select,restore,get traceMode(){return traceMode;}};
+        return {update,select,restore,electricalSettings:()=>({...sim}),get traceMode(){return traceMode;}};
       })();
 
       const clock = new THREE.Clock();
