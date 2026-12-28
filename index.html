@@ -11914,23 +11914,37 @@ return { group: spduGroup,
 
       const meterUI=(()=>{
         const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
-        panel.innerHTML=`<header><h2>Alat Ukur · ANENG</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-shell"><div class="meter-jaw"></div><div class="meter-brand">ANENG · CLAMP METER</div><div class="meter-dial" id="meter-dial">V⎓</div><div class="meter-display" id="meter-display">—</div><div class="meter-jacks"><span>COM</span><span>V Ω</span></div></div><label for="meter-mode">Posisi selektor</label><select id="meter-mode"><option value="VDC">V DC · tegangan baterai</option><option value="VAC">V AC</option><option value="ACA">A AC · rahang</option><option value="OHM">Ω · resistansi</option><option value="HZ">Hz · frekuensi</option><option value="OFF">OFF</option></select><label>Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur pada model, lalu pilih probe. Tegangan baterai acuan sementara: 50,0 V DC.</p></div>`;
+        panel.innerHTML=`<header><h2>Alat Ukur · ANENG</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-shell"><div class="meter-jaw"></div><div class="meter-brand">ANENG · CLAMP METER</div><div class="meter-dial" id="meter-dial">V⎓</div><div class="meter-display" id="meter-display">—</div><div class="meter-jacks"><span>COM</span><span>V Ω</span></div></div><label for="meter-mode">Posisi selektor</label><select id="meter-mode"><option value="VDC">V DC · tegangan baterai</option><option value="VAC">V AC</option><option value="ACA">A AC · rahang</option><option value="OHM">Ω · resistansi</option><option value="HZ">Hz · frekuensi</option><option value="OFF">OFF</option></select><label>Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik berwarna di terminal MCB (oranye atas, biru bawah), lalu pilih probe. Acuan baterai sementara: 50,0 V DC.</p></div>`;
         const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
         document.body.append(panel,menu);const q=id=>panel.querySelector('#meter-'+id),toggle=document.getElementById('btn-meter-ui');
         const probes={black:null,red:null};let candidate=null;
+        const mcbMarkers=new THREE.Group();mcbMarkers.visible=false;scene.add(mcbMarkers);
+        scene.updateMatrixWorld(true);
+        const mcbBoxes=new Map();
+        scene.traverse(obj=>{if(!obj.isMesh)return;const meta=obj.userData.inspectMeta;if(!meta||!/^PWR-MCB-(?:DC[12]|PV[12][PN]|VSAT|BTS)$/.test(meta.id||''))return;
+          if(!mcbBoxes.has(meta.id))mcbBoxes.set(meta.id,{box:new THREE.Box3(),title:meta.title||meta.id});mcbBoxes.get(meta.id).box.expandByObject(obj);
+        });
+        if(mountedSPDU?.group)mountedSPDU.group.traverse(obj=>{if(!obj.userData?.toggle||!obj.userData?.isOn)return;const title=obj.userData.learningLabel||'MCB SPDU';if(!/MCB/i.test(title))return;
+          const key='SPDU-'+obj.id;mcbBoxes.set(key,{box:new THREE.Box3().setFromObject(obj),title});
+        });
+        mcbBoxes.forEach(({box,title},id)=>{if(box.isEmpty())return;for(const side of ['atas','bawah']){
+          const marker=new THREE.Mesh(new THREE.SphereGeometry(0.010,12,8),new THREE.MeshBasicMaterial({color:side==='atas'?0xf97316:0x38bdf8,depthTest:false}));
+          marker.position.set(box.getCenter(new THREE.Vector3()).x,side==='atas'?box.max.y-0.004:box.min.y+0.004,box.max.z+0.012);
+          marker.renderOrder=1001;marker.userData.meterPoint={id:id+'-'+side,label:title+' · terminal '+side};mcbMarkers.add(marker);
+        }});
         const points=[
           [/^PWR-TB1-BPNC$/,'TB1 BPNC'],[/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-\d+$/,'UK10 Box MCB'],[/^GND-BUSBAR-BPNC$/,'Busbar grounding']
         ];
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
-        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];q('display').textContent=q('mode').value==='OFF'?'':probes.black&&probes.red?'—':'—';q('hint').textContent=probes.black&&probes.red?'Kedua probe terpasang. Pembacaan akan aktif setelah logika titik ukur dihubungkan.':'Klik kanan titik ukur pada model, lalu pilih probe. Tegangan baterai acuan sementara: 50,0 V DC.';}
-        function show(visible){panel.hidden=!visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
+        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];q('display').textContent=q('mode').value==='OFF'?'':probes.black&&probes.red?'—':'—';q('hint').textContent=probes.black&&probes.red?'Kedua probe terpasang. Pembacaan akan aktif setelah logika titik ukur dihubungkan.':'Klik kanan titik berwarna di terminal MCB (oranye atas, biru bawah), lalu pilih probe. Acuan baterai sementara: 50,0 V DC.';}
+        function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
         toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);q('mode').onchange=refresh;
         menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;refresh();});
         renderer.domElement.addEventListener('contextmenu',event=>{
           if(panel.hidden)return;event.preventDefault();menu.hidden=true;
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
-          const hit=caster.intersectObjects(inspectableObjects,false)[0];if(!hit||!labelFor(hit.object.userData.inspectMeta))return;
-          const meta=hit.object.userData.inspectMeta;candidate={id:meta.id,label:labelFor(meta)};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
+          const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
+          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point||{id:meta.id,label:labelFor(meta)};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
         });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show};
       })();
 
