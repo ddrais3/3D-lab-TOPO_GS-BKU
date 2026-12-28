@@ -1,0 +1,1923 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANENG ST181 Clamp Meter 3D</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 42% 45%, #2b3442 0%, #171c24 52%, #0c0f14 100%);
+      color: #f1f5f9;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Glassmorphic right-side control panel */
+    .control-panel {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 274px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      z-index: 20;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .control-panel.collapsed .panel-body {
+      display: none;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .control-panel.collapsed .panel-header {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .panel-body {
+      margin-top: 12px;
+    }
+
+    .brand-pill {
+      display: inline-block;
+      background: #f5a623;
+      color: #111214;
+      font-weight: 900;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-right: 6px;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+    }
+
+    .collapse-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.18s ease;
+    }
+
+    .collapse-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+
+    .status-value {
+      font-weight: 700;
+      color: #fbbf24;
+      text-align: right;
+    }
+
+    .submode-box {
+      display: none;
+      background: rgba(245, 166, 35, 0.12);
+      border: 1px solid rgba(245, 166, 35, 0.35);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+    }
+
+    .submode-box.visible {
+      display: block;
+    }
+
+    .submode-title {
+      font-size: 11px;
+      color: #fde68a;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .submode-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin-bottom: 7px;
+    }
+
+    .sub-pill {
+      font-size: 10px;
+      font-weight: 700;
+      text-align: center;
+      padding: 4px 2px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.07);
+      color: #cbd5e1;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .sub-pill.active {
+      background: #f5a623;
+      color: #111214;
+      border-color: #fde68a;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin: 12px 0 8px;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 6px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: center;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn.active {
+      background: #d61c1c;
+      border-color: #f87171;
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(214, 28, 28, 0.45);
+    }
+
+    .btn.accent-active {
+      background: #10b981;
+      border-color: #6ee7b7;
+      color: #052e16;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn.set-btn {
+      background: rgba(245, 166, 35, 0.22);
+      border-color: rgba(245, 166, 35, 0.55);
+      color: #fef3c7;
+      font-weight: 700;
+    }
+
+    .btn.set-btn:hover {
+      background: rgba(245, 166, 35, 0.35);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .btn-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .btn-full {
+      width: 100%;
+      margin-top: 8px;
+      padding: 9px 12px;
+    }
+
+    .slider-group {
+      margin-top: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #d61c1c;
+      cursor: pointer;
+    }
+
+    .hint-footer {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 11px;
+      line-height: 1.45;
+      color: #94a3b8;
+    }
+
+    /* Toast notification */
+    .toast {
+      position: fixed;
+      left: 20px;
+      bottom: 20px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(10px);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 10px 14px;
+      border-radius: 12px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.25s ease;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 720px) {
+      .control-panel {
+        top: auto;
+        bottom: 10px;
+        right: 10px;
+        left: 10px;
+        width: auto;
+        max-height: 46vh;
+        padding: 12px;
+      }
+
+      .toast {
+        bottom: auto;
+        top: 12px;
+        left: 12px;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <aside id="control-panel" class="control-panel" aria-label="Panel Kontrol ANENG ST181 3D">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span class="brand-pill">ANENG</span>
+        ST181 3D
+      </div>
+      <button id="btn-collapse" class="collapse-btn" title="Lipat / Buka Panel">−</button>
+    </div>
+
+    <div class="panel-body">
+      <div class="status-row">
+        <span>Mode Aktif</span>
+        <span id="current-mode-label" class="status-value">V⎓ (DC)</span>
+      </div>
+
+      <!-- Indikator Sub-mode SET khusus saat dial di posisi OHM (90° CCW) -->
+      <div id="submode-box" class="submode-box">
+        <div class="submode-title">
+          <span>Sub-mode SET</span>
+          <span id="submode-active-text">Ohm (kΩ)</span>
+        </div>
+        <div class="submode-pills">
+          <button class="sub-pill active" data-sub="OHM">Ω</button>
+          <button class="sub-pill" data-sub="CAP">⊣⊢</button>
+          <button class="sub-pill" data-sub="CONT">•)))</button>
+          <button class="sub-pill" data-sub="DIODE">▶|</button>
+        </div>
+        <button id="btn-set-submode" class="btn set-btn btn-full" style="margin-top: 2px;">Tekan SET (Ganti Satuan)</button>
+      </div>
+
+      <div class="section-label">Sakelar Putar (CCW)</div>
+      <div class="mode-grid">
+        <button class="btn mode-btn" data-mode="OFF">OFF</button>
+        <button class="btn mode-btn active" data-mode="VDC">V⎓</button>
+        <button class="btn mode-btn" data-mode="VAC">V~</button>
+        <button class="btn mode-btn" data-mode="OHM">Ω</button>
+        <button class="btn mode-btn" data-mode="HZ">Hz</button>
+        <button class="btn mode-btn" data-mode="ACA">A~</button>
+        <button class="btn mode-btn" data-mode="NCV" style="grid-column: span 2;">NCV</button>
+      </div>
+
+      <div class="section-label">Tombol Bodi Meter</div>
+      <div class="btn-row-3">
+        <button id="btn-hbl" class="btn">H/BL</button>
+        <button id="btn-rel" class="btn">REL</button>
+        <button id="btn-set-panel" class="btn set-btn">SET</button>
+      </div>
+
+      <div class="section-label">Kontrol Clamp &amp; Layar</div>
+      <div class="btn-row">
+        <button id="btn-clamp" class="btn">Buka Clamp</button>
+        <button id="btn-backlight" class="btn">Backlight LCD</button>
+      </div>
+
+      <div class="section-label">Probe Uji 3D</div>
+      <div class="btn-row">
+        <button id="btn-plug" class="btn accent-active">Cabut Probe</button>
+        <button id="btn-reset-probe" class="btn">Reset Probe</button>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-header">
+          <span>Kemiringan Probe</span>
+          <span id="tilt-label">18°</span>
+        </div>
+        <input id="probe-tilt" type="range" min="-60" max="60" value="18" step="1" />
+      </div>
+
+      <div class="section-label">Aksesori</div>
+      <button id="btn-case" class="btn btn-full">Tampilkan Tas Penyimpanan</button>
+
+      <div class="hint-footer">
+        Drag ruang 3D untuk putar 360°, drag ujung probe untuk menggerakkan kabel, klik dial merah untuk putar CCW, atau tekan <strong>Spasi</strong> untuk membuka clamp.<br />
+        Saat dial di <strong>Ω</strong>, tekan tombol <strong>SET</strong> di bodi 3D atau panel untuk berganti Ohm / Kapasitor / Continuity / Dioda.
+      </div>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ============================================================
+    // KONFIGURASI STATE & MODE PENGUKURAN (CCW DARI JAM 12 / +Y)
+    // ============================================================
+    const DIAL_ANGLES = {
+      ACA: 12,   // A~ (sekitar jam 11:30)
+      HZ:  48,   // Hz (sekitar jam 10:30)
+      OHM: 90,   // Ω / ⊣⊢ / diode / buzzer (tepat jam 9:00)
+      VAC: 130,  // V~ (sekitar jam 7:30)
+      VDC: 165,  // V⎓ (sekitar jam 6:30)
+      OFF: 210,  // OFF (sekitar jam 5:00)
+      NCV: 12    // NCV berada di area sensor A~
+    };
+
+    // Urutan rotasi berlawanan arah jarum jam (CCW)
+    const MODE_ORDER = ['ACA', 'HZ', 'OHM', 'VAC', 'VDC', 'OFF'];
+
+    // Sub-mode pada posisi OHM (90° CCW) yang diganti lewat tombol SET
+    const OHM_SUBMODE_ORDER = ['OHM', 'CAP', 'CONT', 'DIODE'];
+    const OHM_SUBMODES = {
+      OHM: {
+        id: 'OHM',
+        shortLabel: 'Ohm (kΩ)',
+        displayLabel: 'Ω / Resistansi',
+        value: '0.472',
+        unit: 'kΩ',
+        auto: true,
+        diode: false,
+        buzz: false,
+        beepIndicator: false
+      },
+      CAP: {
+        id: 'CAP',
+        shortLabel: 'Kapasitor (µF)',
+        displayLabel: '⊣⊢ / Kapasitor',
+        value: '47.20',
+        unit: 'µF',
+        auto: true,
+        diode: false,
+        buzz: false,
+        beepIndicator: false
+      },
+      CONT: {
+        id: 'CONT',
+        shortLabel: 'Continuity (•)))',
+        displayLabel: '•))) / Continuity',
+        value: '000.2',
+        unit: 'Ω',
+        auto: false,
+        diode: false,
+        buzz: true,
+        beepIndicator: true
+      },
+      DIODE: {
+        id: 'DIODE',
+        shortLabel: 'Dioda (▶|)',
+        displayLabel: '▶| / Dioda',
+        value: '0.542',
+        unit: 'V',
+        auto: false,
+        diode: true,
+        buzz: false,
+        beepIndicator: false
+      }
+    };
+
+    const MODES = {
+      OFF: { label: 'OFF', angleDeg: DIAL_ANGLES.OFF, value: '', unit: '', dc: false, ac: false, auto: false, diode: false, buzz: false },
+      VDC: { label: 'V⎓ (DC)', angleDeg: DIAL_ANGLES.VDC, value: '31.27', unit: 'V', dc: true, ac: false, auto: true, diode: false, buzz: false },
+      VAC: { label: 'V~ (AC)', angleDeg: DIAL_ANGLES.VAC, value: '220.4', unit: 'V', dc: false, ac: true, auto: true, diode: false, buzz: false },
+      OHM: { label: 'Ω / ⊣⊢ / ▶| / •)))', angleDeg: DIAL_ANGLES.OHM, value: '0.472', unit: 'kΩ', dc: false, ac: false, auto: true, diode: false, buzz: false },
+      HZ:  { label: 'Hz', angleDeg: DIAL_ANGLES.HZ, value: '50.02', unit: 'Hz', dc: false, ac: false, auto: true, diode: false, buzz: false },
+      ACA: { label: 'A~ (600A)', angleDeg: DIAL_ANGLES.ACA, value: '12.84', unit: 'A', dc: false, ac: true, auto: true, diode: false, buzz: false },
+      NCV: { label: 'NCV Sensor', angleDeg: DIAL_ANGLES.NCV, value: '----', unit: 'EF', dc: false, ac: false, auto: false, diode: false, buzz: true }
+    };
+
+    let currentDialAngleRad = (DIAL_ANGLES.VDC * Math.PI) / 180;
+    let targetDialAngleRad = currentDialAngleRad;
+
+    const state = {
+      mode: 'VDC',
+      ohmSubMode: 'OHM',
+      clampOpen: false,
+      clampProgress: 0,
+      backlight: false,
+      hold: false,
+      rel: false,
+      probesPlugged: true,
+      showCase: false,
+      probeTiltDeg: 18
+    };
+
+    // Variabel utama Three.js
+    let scene, camera, renderer, controls;
+    let meterGroup, leftJawPivot, triggerPivot, dialGroup, lcdMesh, lcdCanvas, lcdCtx, lcdTexture;
+    let probesGroup, caseGroup, redPlugGroup, blackPlugGroup;
+    let redProbePen, blackProbePen, redCableMesh, blackCableMesh;
+    let setButtonMesh = null;
+    let hblButtonMesh = null;
+    let relButtonMesh = null;
+    let contLedMat = null;
+    let contLedLight = null;
+    let contLedHalo = null;
+    const interactiveMeshes = [];
+    const draggableProbes = [];
+
+    // Posisi default pena probe melayang di depan/samping kanan-kiri meter
+    const DEFAULT_BLACK_PROBE_POS = new THREE.Vector3(-2.35, -1.6, 1.35);
+    const DEFAULT_RED_PROBE_POS = new THREE.Vector3(2.35, -1.6, 1.35);
+
+    // Raycasting & dragging
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const dragPlane = new THREE.Plane();
+    const dragOffset = new THREE.Vector3();
+    const dragIntersect = new THREE.Vector3();
+    let activeDragProbe = null;
+    let pointerDownPos = new THREE.Vector2();
+    let toastTimer = null;
+
+    // Anchor lokal port COM dan INPUT di dalam meterGroup
+    const COM_PORT_LOCAL = new THREE.Vector3(-0.62, -2.92, 0.56);
+    const INPUT_PORT_LOCAL = new THREE.Vector3(0.62, -2.92, 0.56);
+
+    // ============================================================
+    // UTILITAS
+    // ============================================================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    // Highlight sesaat tombol 3D saat ditekan
+    function flashButton3D(mesh, hexColor = 0xf5a623) {
+      if (!mesh || !mesh.material) return;
+      mesh.material.emissive.setHex(hexColor);
+      mesh.material.emissiveIntensity = 0.75;
+      mesh.position.z = 0.59;
+      clearTimeout(mesh.userData.flashTimer);
+      mesh.userData.flashTimer = setTimeout(() => {
+        mesh.material.emissive.setHex(0x000000);
+        mesh.material.emissiveIntensity = 0;
+        mesh.position.z = 0.64;
+      }, 210);
+    }
+
+    // ============================================================
+    // INISIALISASI SCENE 3D
+    // ============================================================
+    function init() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+
+      camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0.6, 0.8, 12.2);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minPolarAngle = 0;
+      controls.maxPolarAngle = Math.PI; // 360° penuh termasuk bawah
+      controls.minDistance = 3.2;
+      controls.maxDistance = 24;
+      controls.target.set(0.1, 0.35, 0);
+
+      // Pencahayaan studio multi-arah (tanpa lantai / tanpa bayangan dasar)
+      const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.05);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.65);
+      keyLight.position.set(6, 9, 10);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.05);
+      rimLight.position.set(-7, 5, -8);
+      scene.add(rimLight);
+
+      const sideFill = new THREE.DirectionalLight(0xfde68a, 0.45);
+      sideFill.position.set(8, 0, -4);
+      scene.add(sideFill);
+
+      // Lampu bawah agar sisi bawah objek tetap terang saat dilihat dari bawah
+      const bottomFill = new THREE.DirectionalLight(0xe2e8f0, 0.85);
+      bottomFill.position.set(0, -10, 4);
+      scene.add(bottomFill);
+
+      buildClampMeter();
+      buildProbesAndCables();
+      buildStorageCase();
+      bindEvents();
+      syncModeUI();
+      updateLCD();
+
+      window.addEventListener('resize', onResize);
+      animate();
+    }
+
+    // ============================================================
+    // TEKSTUR PANEL DEPAN (1024x1792) - SINKRON DENGAN DIAL_ANGLES
+    // ============================================================
+    function createFrontPanelTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 1792;
+      const ctx = c.getContext('2d');
+
+      // Latar matte charcoal gelap
+      ctx.fillStyle = '#202327';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Sedikit variasi tekstur mikro matte
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * c.width;
+        const y = Math.random() * c.height;
+        const v = Math.random() > 0.5 ? 255 : 0;
+        ctx.fillStyle = `rgba(${v},${v},${v},0.02)`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      // Kotak kuning logo ANENG
+      ctx.fillStyle = '#f5a623';
+      roundRect(ctx, 118, 108, 290, 74, 10);
+      ctx.fill();
+      ctx.fillStyle = '#111214';
+      ctx.font = '900 54px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ANENG', 263, 147);
+
+      // Teks putih ST181
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '800 46px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('ST181', 128, 232);
+
+      // Badge kuning NCV
+      ctx.fillStyle = '#f5a623';
+      roundRect(ctx, 684, 108, 166, 62, 18);
+      ctx.fill();
+      ctx.fillStyle = '#111214';
+      ctx.font = '800 38px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('NCV', 767, 141);
+
+      // Pemetaan eksak poros dial 3D (0.24, 0.18) ke piksel canvas
+      // Panel plane: lebar = 2.38, tinggi = 4.90, tengah = (0, -0.98)
+      const panelW = 2.38;
+      const panelH = 4.9;
+      const panelCenterY = -0.98;
+      const dial3DX = 0.24;
+      const dial3DY = 0.18;
+
+      const cx = ((dial3DX + panelW / 2) / panelW) * c.width;
+      const cy = ((panelH / 2 - (dial3DY - panelCenterY)) / panelH) * c.height;
+
+      // Polar CCW dari jam 12 (+Y dunia / -Y canvas)
+      const polarToCanvas = (angleDeg, r) => {
+        const rad = (angleDeg * Math.PI) / 180;
+        return {
+          x: cx - r * Math.sin(rad),
+          y: cy - r * Math.cos(rad)
+        };
+      };
+
+      // Busur skala putih & kuning tipis
+      const arcR = 322;
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#d1d5db';
+      ctx.beginPath();
+      for (let d = 12; d <= 210; d += 2) {
+        const pt = polarToCanvas(d, arcR);
+        if (d === 12) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f5a623';
+      ctx.beginPath();
+      for (let d = 76; d <= 104; d += 2) {
+        const pt = polarToCanvas(d, arcR);
+        if (d === 76) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+
+      const drawTick = (angleDeg, isYellow = false) => {
+        const pIn = polarToCanvas(angleDeg, arcR - 14);
+        const pOut = polarToCanvas(angleDeg, arcR + 12);
+        ctx.strokeStyle = isYellow ? '#f5a623' : '#f8fafc';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(pIn.x, pIn.y);
+        ctx.lineTo(pOut.x, pOut.y);
+        ctx.stroke();
+      };
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // A~
+      drawTick(DIAL_ANGLES.ACA);
+      let p = polarToCanvas(DIAL_ANGLES.ACA, 368);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '700 40px Inter, sans-serif';
+      ctx.fillText('A~', p.x, p.y);
+
+      // Hz
+      drawTick(DIAL_ANGLES.HZ);
+      p = polarToCanvas(DIAL_ANGLES.HZ, 376);
+      ctx.fillText('Hz', p.x, p.y);
+
+      // Ω / ⊣⊢ / diode / buzzer
+      drawTick(DIAL_ANGLES.OHM, true);
+      p = polarToCanvas(DIAL_ANGLES.OHM, 415);
+      ctx.fillStyle = '#f5a623';
+      ctx.font = '700 32px Inter, sans-serif';
+      ctx.fillText('Ω ⊣⊢', p.x, p.y - 18);
+      ctx.font = '700 28px Inter, sans-serif';
+      ctx.fillText('▸| •)))', p.x, p.y + 18);
+
+      // V~
+      drawTick(DIAL_ANGLES.VAC);
+      p = polarToCanvas(DIAL_ANGLES.VAC, 378);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '700 40px Inter, sans-serif';
+      ctx.fillText('V~', p.x, p.y);
+
+      // V⎓
+      drawTick(DIAL_ANGLES.VDC);
+      p = polarToCanvas(DIAL_ANGLES.VDC, 372);
+      ctx.fillText('V⎓', p.x, p.y);
+
+      // OFF
+      drawTick(DIAL_ANGLES.OFF, true);
+      p = polarToCanvas(DIAL_ANGLES.OFF, 374);
+      ctx.fillStyle = '#f5a623';
+      ctx.font = '800 40px Inter, sans-serif';
+      ctx.fillText('OFF', p.x, p.y);
+
+      // Kisi buzzer digeser ke kiri-bawah agar tidak menutupi teks V~
+      const bx = 158;
+      const by = 716;
+      const br = 54;
+      const bGrad = ctx.createRadialGradient(bx - 8, by - 8, 6, bx, by, br);
+      bGrad.addColorStop(0, '#e5e7eb');
+      bGrad.addColorStop(0.7, '#9ca3af');
+      bGrad.addColorStop(1, '#374151');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1f2937';
+      for (let y = -40; y <= 40; y += 12) {
+        for (let x = -40; x <= 40; x += 12) {
+          if (x * x + y * y < 41 * 41) {
+            ctx.beginPath();
+            ctx.arc(bx + x, by + y, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Label di bawah tombol fungsi (posisi y ~ 970)
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 28px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('H/BL', 238, 978);
+      ctx.fillText('REL', 512, 978);
+      ctx.fillText('SET', 786, 978);
+
+      // Bingkai gelap di sekitar area LCD
+      ctx.fillStyle = '#111317';
+      roundRect(ctx, 130, 1020, 764, 420, 24);
+      ctx.fill();
+
+      // Label bawah jack COM & INPUT
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 34px Inter, sans-serif';
+      ctx.fillText('COM', 246, 1516);
+      ctx.fillText('INPUT', 778, 1516);
+
+      // Peringatan MAX 600V
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.moveTo(512, 1528);
+      ctx.lineTo(548, 1590);
+      ctx.lineTo(476, 1590);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#111214';
+      ctx.font = '900 38px Inter, sans-serif';
+      ctx.fillText('!', 512, 1570);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '700 28px Inter, sans-serif';
+      ctx.fillText('MAX', 512, 1632);
+      ctx.fillText('600V⎓', 512, 1666);
+
+      // Simbol petir kuning dekat INPUT
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '800 44px Inter, sans-serif';
+      ctx.fillText('⚡', 918, 1635);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    // ============================================================
+    // TEKSTUR STIKER SPESIFIKASI BELAKANG
+    // ============================================================
+    function createBackStickerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 384;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 34px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ANENG ST181', 256, 62);
+      ctx.font = '700 22px Inter, sans-serif';
+      ctx.fillText('DIGITAL CLAMP METER', 256, 98);
+
+      ctx.textAlign = 'left';
+      ctx.font = '700 20px Inter, sans-serif';
+      ctx.fillText('• 4000 COUNTS AUTO RANGE', 38, 152);
+      ctx.fillText('• AC CURRENT: MAX 600A', 38, 188);
+      ctx.fillText('• AC/DC VOLTAGE: MAX 600V', 38, 224);
+      ctx.fillText('• BATTERY: 2 × 1.5V AAA', 38, 260);
+      ctx.fillText('• CAT.III 600V   CE  RoHS', 38, 306);
+
+      ctx.fillStyle = '#d61c1c';
+      ctx.font = '800 18px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('REMOVE TEST LEADS BEFORE OPENING', 256, 350);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Tekstur glow halo lembut untuk indikator LED merah
+    function createLedGlowTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+      g.addColorStop(0, 'rgba(255, 45, 45, 0.95)');
+      g.addColorStop(0.28, 'rgba(255, 20, 20, 0.55)');
+      g.addColorStop(0.65, 'rgba(255, 0, 0, 0.16)');
+      g.addColorStop(1, 'rgba(255, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // Sinkronisasi nyala/padam LED merah di atas tombol H/BL
+    function updateContinuityLED() {
+      if (!contLedMat || !contLedLight || !contLedHalo) return;
+      const isActive = state.mode === 'OHM' && state.ohmSubMode === 'CONT';
+      if (isActive) {
+        contLedMat.color.setHex(0xff1e1e);
+        contLedMat.emissive.setHex(0xff0000);
+        contLedMat.emissiveIntensity = 3.0;
+        contLedMat.roughness = 0.12;
+        contLedMat.opacity = 0.96;
+        contLedLight.intensity = 2.6;
+        contLedHalo.visible = true;
+      } else {
+        contLedMat.color.setHex(0x1e2024);
+        contLedMat.emissive.setHex(0x000000);
+        contLedMat.emissiveIntensity = 0;
+        contLedMat.roughness = 0.4;
+        contLedMat.opacity = 0.88;
+        contLedLight.intensity = 0;
+        contLedHalo.visible = false;
+      }
+    }
+
+    // ============================================================
+    // PEMBUATAN LAYAR LCD DINAMIS
+    // ============================================================
+    function createLCDCanvas() {
+      lcdCanvas = document.createElement('canvas');
+      lcdCanvas.width = 640;
+      lcdCanvas.height = 340;
+      lcdCtx = lcdCanvas.getContext('2d');
+      lcdTexture = new THREE.CanvasTexture(lcdCanvas);
+      lcdTexture.colorSpace = THREE.SRGBColorSpace;
+      return lcdTexture;
+    }
+
+    function updateLCD() {
+      if (!lcdCtx) return;
+      const ctx = lcdCtx;
+      const m = MODES[state.mode];
+      const sub = state.mode === 'OHM' ? OHM_SUBMODES[state.ohmSubMode] : null;
+
+      // Latar LCD (normal hijau abu-abu atau backlight cyan-hijau terang)
+      if (state.mode === 'OFF') {
+        ctx.fillStyle = '#9aa89e';
+      } else if (state.backlight) {
+        ctx.fillStyle = '#86f2c7';
+      } else {
+        ctx.fillStyle = '#b4c9bc';
+      }
+      ctx.fillRect(0, 0, lcdCanvas.width, lcdCanvas.height);
+
+      if (state.mode === 'OFF') {
+        lcdTexture.needsUpdate = true;
+        if (lcdMesh && lcdMesh.material) {
+          lcdMesh.material.emissive.setHex(0x000000);
+          lcdMesh.material.emissiveIntensity = 0;
+        }
+        return;
+      }
+
+      const ink = '#101c16';
+      ctx.fillStyle = ink;
+
+      // Data aktif (dari sub-mode SET jika sedang di posisi OHM)
+      const isAuto = sub ? sub.auto : m.auto;
+      const isDiode = sub ? sub.diode : m.diode;
+      const isBuzz = sub ? sub.buzz : m.buzz;
+      const rawValue = sub ? sub.value : m.value;
+      const unit = sub ? sub.unit : m.unit;
+
+      // Baris indikator atas
+      ctx.font = '800 24px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      if (isAuto) ctx.fillText('AUTO', 26, 38);
+      if (state.rel) ctx.fillText('Δ REL', 120, 38);
+      if (sub && sub.beepIndicator) ctx.fillText('BEEP ♪', 240, 38);
+      if (state.hold) ctx.fillText('HOLD [H]', 490, 38);
+
+      // Indikator kiri (DC / AC / dioda / buzzer)
+      ctx.font = '800 26px Inter, sans-serif';
+      if (m.dc) ctx.fillText('DC', 28, 128);
+      if (m.ac) ctx.fillText('AC', 28, 174);
+      if (isDiode) ctx.fillText('▶|', 28, 222);
+      if (isBuzz) ctx.fillText('•)))', 28, 268);
+
+      // Nilai utama 7-segment style besar
+      ctx.font = '800 156px "Courier New", monospace';
+      ctx.textAlign = 'right';
+      let displayVal = rawValue;
+      if (state.rel && rawValue !== '----') {
+        displayVal = '0.000';
+      }
+      ctx.fillText(displayVal, 526, 228);
+
+      // Satuan
+      ctx.font = '800 54px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(unit, 536, 228);
+
+      // Baris skala bawah dekoratif
+      ctx.font = '700 22px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('M  k  Ω  Hz  n  µ  F  V  A  °C  °F', 320, 310);
+
+      lcdTexture.needsUpdate = true;
+
+      if (lcdMesh && lcdMesh.material) {
+        lcdMesh.material.emissive.setHex(state.backlight && state.mode !== 'OFF' ? 0x2dd4a4 : 0x000000);
+        lcdMesh.material.emissiveIntensity = state.backlight && state.mode !== 'OFF' ? 0.45 : 0;
+      }
+    }
+
+    // ============================================================
+    // MEMBANGUN MODEL 3D ANENG ST181
+    // ============================================================
+    function buildClampMeter() {
+      meterGroup = new THREE.Group();
+      scene.add(meterGroup);
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0x202327,
+        roughness: 0.62,
+        metalness: 0.12
+      });
+      const rubberMat = new THREE.MeshStandardMaterial({
+        color: 0x2b3036,
+        roughness: 0.78,
+        metalness: 0.05
+      });
+      const redMat = new THREE.MeshStandardMaterial({
+        color: 0xd61c1c,
+        roughness: 0.34,
+        metalness: 0.08
+      });
+      const yellowMat = new THREE.MeshStandardMaterial({
+        color: 0xf5a623,
+        roughness: 0.4,
+        metalness: 0.06
+      });
+      const metalMat = new THREE.MeshStandardMaterial({
+        color: 0xd1d5db,
+        roughness: 0.25,
+        metalness: 0.9
+      });
+
+      // 1. BODI UTAMA ERGONOMIS (ExtrudeGeometry ber-bevel)
+      const bodyShape = new THREE.Shape();
+      bodyShape.moveTo(-1.12, -3.52);
+      bodyShape.quadraticCurveTo(0, -3.62, 1.12, -3.52);
+      bodyShape.quadraticCurveTo(1.28, -3.45, 1.30, -3.10);
+      bodyShape.lineTo(1.30, 0.80);
+      bodyShape.quadraticCurveTo(1.32, 1.18, 1.54, 1.44);
+      bodyShape.quadraticCurveTo(1.62, 1.58, 1.48, 1.72);
+      bodyShape.quadraticCurveTo(0, 1.88, -1.48, 1.72);
+      bodyShape.quadraticCurveTo(-1.62, 1.58, -1.54, 1.44);
+      bodyShape.quadraticCurveTo(-1.32, 1.18, -1.30, 0.80);
+      bodyShape.lineTo(-1.30, -3.10);
+      bodyShape.quadraticCurveTo(-1.28, -3.45, -1.12, -3.52);
+
+      const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+        depth: 1.02,
+        bevelEnabled: true,
+        bevelThickness: 0.11,
+        bevelSize: 0.09,
+        bevelSegments: 5
+      });
+      bodyGeo.center();
+      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+      bodyMesh.position.set(0, -0.92, 0);
+      meterGroup.add(bodyMesh);
+
+      // Grip karet bergerigi di sisi kiri & kanan
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 6; i++) {
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.82), rubberMat);
+          rib.position.set(side * 1.35, -1.35 - i * 0.28, 0);
+          meterGroup.add(rib);
+        }
+      }
+
+      // 2. PANEL DEPAN (CanvasTexture)
+      const panelTex = createFrontPanelTexture();
+      const frontPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.38, 4.9),
+        new THREE.MeshStandardMaterial({ map: panelTex, roughness: 0.55, metalness: 0.08 })
+      );
+      frontPanel.position.set(0, -0.98, 0.625);
+      meterGroup.add(frontPanel);
+
+      // 3. LAYAR LCD DINAMIS
+      const lcdTex = createLCDCanvas();
+      lcdMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.74, 0.96),
+        new THREE.MeshStandardMaterial({ map: lcdTex, roughness: 0.18, metalness: 0.12 })
+      );
+      lcdMesh.position.set(0, -1.91, 0.64);
+      meterGroup.add(lcdMesh);
+
+      // 4. SAKELAR PUTAR (Rotary Dial Merah Pekat #d61c1c, CCW)
+      dialGroup = new THREE.Group();
+      dialGroup.position.set(0.24, 0.18, 0.61);
+      meterGroup.add(dialGroup);
+
+      const dialBase = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.22, 36), redMat);
+      dialBase.rotation.x = Math.PI / 2;
+      dialBase.userData = { action: 'cycleMode' };
+      dialGroup.add(dialBase);
+      interactiveMeshes.push(dialBase);
+
+      // Gerigi grip di keliling dial
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const notch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.19), redMat);
+        notch.position.set(Math.cos(a) * 0.66, Math.sin(a) * 0.66, 0);
+        notch.rotation.z = a;
+        dialGroup.add(notch);
+      }
+
+      // Palang penunjuk tengah (+Y lokal saat angle = 0)
+      const pointerBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.18, 0.22), redMat);
+      pointerBar.position.z = 0.17;
+      pointerBar.userData = { action: 'cycleMode' };
+      dialGroup.add(pointerBar);
+      interactiveMeshes.push(pointerBar);
+
+      // Garis indikator putih tajam di ujung atas tuas (+Y)
+      const tipMark = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.24, 0.045),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22 })
+      );
+      tipMark.position.set(0, 0.44, 0.29);
+      dialGroup.add(tipMark);
+
+      dialGroup.rotation.z = currentDialAngleRad;
+
+      // 5. TIGA TOMBOL FUNGSI (H/BL, REL, SET) - material terpisah agar bisa di-highlight
+      const btnSpecs = [
+        { key: 'hbl', x: -0.64, action: 'toggleHoldBacklight', label: 'H/BL' },
+        { key: 'rel', x: 0.0, action: 'toggleRel', label: 'REL' },
+        { key: 'set', x: 0.64, action: 'pressSet', label: 'SET' }
+      ];
+      btnSpecs.forEach(spec => {
+        const individualMat = new THREE.MeshStandardMaterial({
+          color: spec.key === 'set' ? 0x7c8594 : 0x6b7280,
+          roughness: 0.42,
+          metalness: 0.22
+        });
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.14, 24), individualMat);
+        b.rotation.x = Math.PI / 2;
+        b.scale.set(1.2, 1, 0.72);
+        b.position.set(spec.x, -0.96, 0.64);
+        b.userData = { action: spec.action };
+        meterGroup.add(b);
+        interactiveMeshes.push(b);
+
+        if (spec.key === 'hbl') hblButtonMesh = b;
+        if (spec.key === 'rel') relButtonMesh = b;
+        if (spec.key === 'set') setButtonMesh = b;
+      });
+
+      // 5b. LED INDIKATOR MERAH CONTINUITY (tepat di atas tombol H/BL)
+      const ledGroup = new THREE.Group();
+      ledGroup.position.set(-0.64, -0.58, 0.63);
+      meterGroup.add(ledGroup);
+
+      // Bezel hitam tipis
+      const ledBezel = new THREE.Mesh(
+        new THREE.TorusGeometry(0.088, 0.018, 12, 24),
+        new THREE.MeshStandardMaterial({ color: 0x0d0f12, roughness: 0.45, metalness: 0.35 })
+      );
+      ledGroup.add(ledBezel);
+
+      // Lensa kubah / dome LED 3D
+      contLedMat = new THREE.MeshStandardMaterial({
+        color: 0x4a1616,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.35,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.94
+      });
+      const ledDome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        contLedMat
+      );
+      ledDome.rotation.x = Math.PI / 2;
+      ledDome.position.z = 0.0;
+      ledGroup.add(ledDome);
+
+      // Glow halo sprite transparan
+      const haloMat = new THREE.SpriteMaterial({
+        map: createLedGlowTexture(),
+        color: 0xff2222,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      contLedHalo = new THREE.Sprite(haloMat);
+      contLedHalo.scale.set(0.62, 0.62, 1);
+      contLedHalo.position.z = 0.08;
+      contLedHalo.visible = false;
+      ledGroup.add(contLedHalo);
+
+      // PointLight merah lokal jarak pendek
+      contLedLight = new THREE.PointLight(0xff1e1e, 0, 2.2, 2);
+      contLedLight.position.set(0, 0, 0.22);
+      ledGroup.add(contLedLight);
+
+      // 6. JACK INPUT BAWAH (COM hitam & INPUT merah)
+      const buildJack = (x, ringColor) => {
+        const g = new THREE.Group();
+        g.position.set(x, -2.92, 0.62);
+        const outer = new THREE.Mesh(
+          new THREE.TorusGeometry(0.24, 0.055, 14, 28),
+          new THREE.MeshStandardMaterial({ color: ringColor, roughness: 0.35 })
+        );
+        g.add(outer);
+        const hole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.15, 0.15, 0.12, 20),
+          new THREE.MeshStandardMaterial({ color: 0x050608, roughness: 0.9 })
+        );
+        hole.rotation.x = Math.PI / 2;
+        hole.position.z = -0.02;
+        g.add(hole);
+        meterGroup.add(g);
+      };
+      buildJack(-0.62, 0x111214);
+      buildJack(0.62, 0xd61c1c);
+
+      // 7. RAHANG CLAMP MERAH (Kanan Tetap, Kiri Beranimasi)
+      const rightJawShape = new THREE.Shape();
+      rightJawShape.moveTo(0.22, 1.48);
+      rightJawShape.lineTo(1.26, 1.48);
+      rightJawShape.quadraticCurveTo(1.36, 2.75, 0.95, 3.85);
+      rightJawShape.quadraticCurveTo(0.68, 4.35, 0.04, 4.38);
+      rightJawShape.lineTo(0.04, 3.72);
+      rightJawShape.quadraticCurveTo(0.42, 3.68, 0.56, 3.25);
+      rightJawShape.quadraticCurveTo(0.76, 2.40, 0.60, 1.48);
+      rightJawShape.closePath();
+
+      const rightJawGeo = new THREE.ExtrudeGeometry(rightJawShape, {
+        depth: 0.56,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.05,
+        bevelSegments: 4
+      });
+      rightJawGeo.translate(0, 0, -0.28);
+      const rightJaw = new THREE.Mesh(rightJawGeo, redMat);
+      rightJaw.position.z = 0.04;
+      rightJaw.userData = { action: 'toggleClamp' };
+      meterGroup.add(rightJaw);
+      interactiveMeshes.push(rightJaw);
+
+      // Sensor NCV notch kuning kecil di puncak rahang kanan
+      const ncvNotch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.42), yellowMat);
+      ncvNotch.position.set(0.32, 4.36, 0.04);
+      ncvNotch.rotation.z = -0.35;
+      meterGroup.add(ncvNotch);
+
+      // Pivot rahang kiri (berputar saat membuka clamp)
+      leftJawPivot = new THREE.Group();
+      leftJawPivot.position.set(-0.82, 1.56, 0.04);
+      meterGroup.add(leftJawPivot);
+
+      const leftJawShape = new THREE.Shape();
+      leftJawShape.moveTo(0.82 - 0.22, -0.08);
+      leftJawShape.lineTo(0.82 - 1.26, -0.08);
+      leftJawShape.quadraticCurveTo(0.82 - 1.36, 1.19, 0.82 - 0.95, 2.29);
+      leftJawShape.quadraticCurveTo(0.82 - 0.68, 2.79, 0.82 - 0.04, 2.82);
+      leftJawShape.lineTo(0.82 - 0.04, 2.16);
+      leftJawShape.quadraticCurveTo(0.82 - 0.42, 2.12, 0.82 - 0.56, 1.69);
+      leftJawShape.quadraticCurveTo(0.82 - 0.76, 0.84, 0.82 - 0.60, -0.08);
+      leftJawShape.closePath();
+
+      const leftJawGeo = new THREE.ExtrudeGeometry(leftJawShape, {
+        depth: 0.56,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.05,
+        bevelSegments: 4
+      });
+      leftJawGeo.translate(0, 0, -0.28);
+      const leftJaw = new THREE.Mesh(leftJawGeo, redMat);
+      leftJaw.userData = { action: 'toggleClamp' };
+      leftJawPivot.add(leftJaw);
+      interactiveMeshes.push(leftJaw);
+
+      // Pelatuk (Trigger) merah di sisi kiri
+      triggerPivot = new THREE.Group();
+      triggerPivot.position.set(-1.18, 0.95, 0.04);
+      meterGroup.add(triggerPivot);
+
+      const trigShape = new THREE.Shape();
+      trigShape.moveTo(0, 0.35);
+      trigShape.quadraticCurveTo(-0.78, -0.05, -0.92, -0.95);
+      trigShape.quadraticCurveTo(-0.92, -1.22, -0.62, -1.32);
+      trigShape.lineTo(0, -1.48);
+      trigShape.closePath();
+
+      const trigGeo = new THREE.ExtrudeGeometry(trigShape, {
+        depth: 0.42,
+        bevelEnabled: true,
+        bevelThickness: 0.05,
+        bevelSize: 0.04,
+        bevelSegments: 3
+      });
+      trigGeo.translate(0, 0, -0.21);
+      const trigMesh = new THREE.Mesh(trigGeo, redMat);
+      trigMesh.userData = { action: 'toggleClamp' };
+      triggerPivot.add(trigMesh);
+      interactiveMeshes.push(trigMesh);
+
+      // 8. DETAIL BELAKANG (Pintu Baterai, Baut & Stiker Spesifikasi)
+      const backDoor = new THREE.Mesh(new THREE.BoxGeometry(1.76, 2.35, 0.08), rubberMat);
+      backDoor.position.set(0, -1.85, -0.62);
+      meterGroup.add(backDoor);
+
+      const screwGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.04, 16);
+      const screw = new THREE.Mesh(screwGeo, metalMat);
+      screw.rotation.x = Math.PI / 2;
+      screw.position.set(0, -0.95, -0.665);
+      meterGroup.add(screw);
+
+      const sticker = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.66, 1.24),
+        new THREE.MeshStandardMaterial({ map: createBackStickerTexture(), roughness: 0.45 })
+      );
+      sticker.rotation.y = Math.PI;
+      sticker.position.set(0, 0.25, -0.635);
+      meterGroup.add(sticker);
+    }
+
+    // ============================================================
+    // PROBE UJI AUTO-COLOK, DRAGGABLE & KABEL DINAMIS
+    // ============================================================
+    function createProbeLabelTexture(isRed) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      // Latar abu-abu matte seperti gagang probe asli
+      ctx.fillStyle = '#737982';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Bingkai kapsul cekung halus
+      ctx.strokeStyle = '#525861';
+      ctx.lineWidth = 6;
+      roundRect(ctx, 28, 72, c.width - 56, 112, 54);
+      ctx.stroke();
+
+      // Teks rating 1000V CAT.III 10A
+      ctx.fillStyle = '#3f444c';
+      ctx.font = '800 38px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('1000V CAT.III 10A', c.width / 2, 128);
+
+      // Garis aksen warna kecil (merah / hitam)
+      ctx.fillStyle = isRed ? '#d61c1c' : '#202327';
+      ctx.fillRect(0, 0, c.width, 18);
+      ctx.fillRect(0, c.height - 18, c.width, 18);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createRightAnglePlug(colorHex) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42, metalness: 0.08 });
+
+      // Batang colokan masuk ke port (-Z)
+      const plugPin = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.34, 20), mat);
+      plugPin.rotation.x = Math.PI / 2;
+      plugPin.position.z = -0.05;
+      g.add(plugPin);
+
+      // Kepala L siku
+      const elbow = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.26, 20), mat);
+      elbow.rotation.x = Math.PI / 2;
+      elbow.position.z = 0.20;
+      g.add(elbow);
+
+      // Strain-relief bergerigi mengarah ke bawah (-Y)
+      const relief = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.075, 0.56, 16), mat);
+      relief.position.set(0, -0.28, 0.22);
+      g.add(relief);
+
+      for (let i = 0; i < 4; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105 - i * 0.008, 0.018, 8, 16), mat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(0, -0.14 - i * 0.11, 0.22);
+        g.add(ring);
+      }
+
+      return g;
+    }
+
+    function createProbePen(isRed) {
+      const g = new THREE.Group();
+      const mainColor = isRed ? 0xd61c1c : 0x202327;
+      const mat = new THREE.MeshStandardMaterial({
+        color: mainColor,
+        roughness: 0.42,
+        metalness: 0.08
+      });
+      const greyMat = new THREE.MeshStandardMaterial({
+        color: 0x6b7280,
+        roughness: 0.52,
+        metalness: 0.12
+      });
+      const metalMat = new THREE.MeshStandardMaterial({
+        color: 0xe5e7eb,
+        roughness: 0.2,
+        metalness: 0.95
+      });
+
+      // Gagang utama
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.105, 1.85, 24), mat);
+      g.add(handle);
+
+      // Strip label 1000V CAT.III 10A
+      const labelBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.116, 0.88, 24, 1, true),
+        new THREE.MeshStandardMaterial({ map: createProbeLabelTexture(isRed), roughness: 0.4 })
+      );
+      labelBand.position.y = -0.22;
+      g.add(labelBand);
+
+      // Finger guard melingkar
+      const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.08, 24), mat);
+      guard.position.y = 0.62;
+      g.add(guard);
+
+      // Kerucut leher depan
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.11, 0.72, 20), mat);
+      cone.position.y = 1.24;
+      g.add(cone);
+
+      // Jarum logam tajam
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.038, 0.62, 16), metalMat);
+      tip.position.y = 1.88;
+      g.add(tip);
+
+      // Strain relief ekor kabel
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.055, 0.45, 16), greyMat);
+      tail.position.y = -1.12;
+      g.add(tail);
+
+      g.userData = { isProbe: true, isRed, baseColor: mainColor, handleMat: mat };
+      draggableProbes.push(g);
+      return g;
+    }
+
+    function buildProbesAndCables() {
+      probesGroup = new THREE.Group();
+      scene.add(probesGroup);
+
+      // Steker L menempel pada meterGroup agar ikut melayang bersama meter
+      blackPlugGroup = createRightAnglePlug(0x181a1f);
+      blackPlugGroup.position.copy(COM_PORT_LOCAL);
+      meterGroup.add(blackPlugGroup);
+
+      redPlugGroup = createRightAnglePlug(0xd61c1c);
+      redPlugGroup.position.copy(INPUT_PORT_LOCAL);
+      meterGroup.add(redPlugGroup);
+
+      // Pena probe draggable di ruang dunia
+      blackProbePen = createProbePen(false);
+      blackProbePen.position.copy(DEFAULT_BLACK_PROBE_POS);
+      blackProbePen.rotation.set(0.18, 0.25, -THREE.MathUtils.degToRad(state.probeTiltDeg));
+      probesGroup.add(blackProbePen);
+
+      redProbePen = createProbePen(true);
+      redProbePen.position.copy(DEFAULT_RED_PROBE_POS);
+      redProbePen.rotation.set(0.18, -0.25, THREE.MathUtils.degToRad(state.probeTiltDeg));
+      probesGroup.add(redProbePen);
+
+      // Kabel dinamis TubeGeometry
+      blackCableMesh = new THREE.Mesh(
+        new THREE.BufferGeometry(),
+        new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.62 })
+      );
+      probesGroup.add(blackCableMesh);
+
+      redCableMesh = new THREE.Mesh(
+        new THREE.BufferGeometry(),
+        new THREE.MeshStandardMaterial({ color: 0xd61c1c, roughness: 0.48 })
+      );
+      probesGroup.add(redCableMesh);
+
+      updateDynamicCables();
+    }
+
+    function updateSingleCable(mesh, startWorld, endWorld, sideSign) {
+      const mid1 = startWorld.clone().add(new THREE.Vector3(sideSign * 0.15, -1.15, 0.25));
+      const sagY = Math.min(startWorld.y, endWorld.y) - 1.25;
+      const mid2 = new THREE.Vector3(
+        (startWorld.x + endWorld.x) * 0.5 + sideSign * 0.45,
+        sagY,
+        (startWorld.z + endWorld.z) * 0.5 + 0.35
+      );
+      const mid3 = endWorld.clone().add(new THREE.Vector3(0, -0.85, 0.1));
+
+      const curve = new THREE.CatmullRomCurve3([startWorld, mid1, mid2, mid3, endWorld]);
+      const newGeo = new THREE.TubeGeometry(curve, 36, 0.045, 10, false);
+      mesh.geometry.dispose();
+      mesh.geometry = newGeo;
+    }
+
+    function updateDynamicCables() {
+      if (!blackCableMesh || !redCableMesh || !state.probesPlugged) return;
+
+      const blackStart = new THREE.Vector3(0, -0.54, 0.22);
+      blackPlugGroup.localToWorld(blackStart);
+
+      const blackEnd = new THREE.Vector3(0, -1.32, 0);
+      blackProbePen.localToWorld(blackEnd);
+
+      const redStart = new THREE.Vector3(0, -0.54, 0.22);
+      redPlugGroup.localToWorld(redStart);
+
+      const redEnd = new THREE.Vector3(0, -1.32, 0);
+      redProbePen.localToWorld(redEnd);
+
+      updateSingleCable(blackCableMesh, blackStart, blackEnd, -1);
+      updateSingleCable(redCableMesh, redStart, redEnd, 1);
+    }
+
+    // ============================================================
+    // TAS PENYIMPANAN EVA (TOGGLEABLE)
+    // ============================================================
+    function buildStorageCase() {
+      caseGroup = new THREE.Group();
+      caseGroup.position.set(4.55, -0.25, -0.8);
+      caseGroup.rotation.y = -0.32;
+      caseGroup.visible = state.showCase;
+      scene.add(caseGroup);
+
+      const shape = new THREE.Shape();
+      const w = 1.45, h = 2.95, r = 0.55;
+      shape.moveTo(-w + r, -h);
+      shape.lineTo(w - r, -h);
+      shape.quadraticCurveTo(w, -h, w, -h + r);
+      shape.lineTo(w, h - r);
+      shape.quadraticCurveTo(w, h, w - r, h);
+      shape.lineTo(-w + r, h);
+      shape.quadraticCurveTo(-w, h, -w, h - r);
+      shape.lineTo(-w, -h + r);
+      shape.quadraticCurveTo(-w, -h, -w + r, -h);
+
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.92,
+        bevelEnabled: true,
+        bevelThickness: 0.14,
+        bevelSize: 0.12,
+        bevelSegments: 5
+      });
+      geo.center();
+
+      const caseMat = new THREE.MeshStandardMaterial({
+        color: 0x1f2228,
+        roughness: 0.85,
+        metalness: 0.08
+      });
+      const caseMesh = new THREE.Mesh(geo, caseMat);
+      caseGroup.add(caseMesh);
+
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: 0x111317,
+        roughness: 0.7,
+        metalness: 0.2
+      });
+      const rim = new THREE.Mesh(
+        new THREE.BoxGeometry(3.04, 6.02, 0.12),
+        rimMat
+      );
+      caseGroup.add(rim);
+    }
+
+    // ============================================================
+    // SINKRONISASI UI & STATE
+    // ============================================================
+    function syncModeUI() {
+      const m = MODES[state.mode];
+      const sub = state.mode === 'OHM' ? OHM_SUBMODES[state.ohmSubMode] : null;
+      document.getElementById('current-mode-label').textContent = sub
+        ? sub.displayLabel
+        : m.label;
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === state.mode);
+      });
+
+      const subBox = document.getElementById('submode-box');
+      if (subBox) {
+        subBox.classList.toggle('visible', state.mode === 'OHM');
+      }
+
+      const subText = document.getElementById('submode-active-text');
+      if (subText && sub) {
+        subText.textContent = sub.shortLabel;
+      }
+
+      document.querySelectorAll('.sub-pill').forEach(pill => {
+        pill.classList.toggle('active', pill.dataset.sub === state.ohmSubMode);
+      });
+
+      updateContinuityLED();
+    }
+
+    function setMode(m) {
+      state.mode = m;
+      const desiredDeg = MODES[m].angleDeg;
+      const desiredRad = (desiredDeg * Math.PI) / 180;
+
+      // Delta positif menjamin dial SELALU berputar CCW (berlawanan jarum jam)
+      let delta = (desiredRad - targetDialAngleRad) % (Math.PI * 2);
+      if (delta <= 0) delta += Math.PI * 2;
+      targetDialAngleRad += delta;
+
+      syncModeUI();
+      updateLCD();
+      if (m === 'OHM') {
+        showToast(`Dial: Ω — Sub-mode: ${OHM_SUBMODES[state.ohmSubMode].shortLabel}`);
+      } else {
+        showToast(`Mode dial: ${MODES[m].label}`);
+      }
+    }
+
+    function cycleMode() {
+      const idx = MODE_ORDER.indexOf(state.mode);
+      const nextIdx = (idx + 1) % MODE_ORDER.length;
+      setMode(MODE_ORDER[nextIdx]);
+    }
+
+    function pressSetButton() {
+      flashButton3D(setButtonMesh, 0xf5a623);
+
+      if (state.mode === 'OHM') {
+        const idx = OHM_SUBMODE_ORDER.indexOf(state.ohmSubMode);
+        state.ohmSubMode = OHM_SUBMODE_ORDER[(idx + 1) % OHM_SUBMODE_ORDER.length];
+        syncModeUI();
+        updateLCD();
+        const sub = OHM_SUBMODES[state.ohmSubMode];
+        showToast(`SET → ${sub.shortLabel} (${sub.value} ${sub.unit})`);
+      } else if (state.mode === 'OFF') {
+        showToast('Meter dalam keadaan OFF');
+      } else {
+        showToast('Arahkan dial ke Ω untuk memilih Ohm / Kapasitor / Continuity / Dioda');
+      }
+    }
+
+    function setOhmSubMode(subKey) {
+      if (state.mode !== 'OHM') {
+        setMode('OHM');
+      }
+      state.ohmSubMode = subKey;
+      flashButton3D(setButtonMesh, 0xf5a623);
+      syncModeUI();
+      updateLCD();
+      const sub = OHM_SUBMODES[subKey];
+      showToast(`Sub-mode SET: ${sub.shortLabel}`);
+    }
+
+    function toggleClamp() {
+      state.clampOpen = !state.clampOpen;
+      const btn = document.getElementById('btn-clamp');
+      btn.textContent = state.clampOpen ? 'Tutup Clamp' : 'Buka Clamp';
+      btn.classList.toggle('active', state.clampOpen);
+    }
+
+    function toggleBacklight() {
+      state.backlight = !state.backlight;
+      const btn = document.getElementById('btn-backlight');
+      btn.classList.toggle('accent-active', state.backlight);
+      updateLCD();
+    }
+
+    function toggleHoldBacklight() {
+      flashButton3D(hblButtonMesh, 0x38bdf8);
+      state.hold = !state.hold;
+      toggleBacklight();
+      document.getElementById('btn-hbl').classList.toggle('accent-active', state.hold);
+      showToast(state.hold ? 'HOLD & Backlight Aktif' : 'HOLD & Backlight Nonaktif');
+    }
+
+    function toggleRel() {
+      flashButton3D(relButtonMesh, 0x34d399);
+      state.rel = !state.rel;
+      document.getElementById('btn-rel').classList.toggle('accent-active', state.rel);
+      updateLCD();
+      showToast(state.rel ? 'REL Aktif (Delta 0.000)' : 'REL Nonaktif');
+    }
+
+    function toggleProbesPlugged() {
+      state.probesPlugged = !state.probesPlugged;
+      blackPlugGroup.visible = state.probesPlugged;
+      redPlugGroup.visible = state.probesPlugged;
+      probesGroup.visible = state.probesPlugged;
+      const btn = document.getElementById('btn-plug');
+      btn.textContent = state.probesPlugged ? 'Cabut Probe' : 'Colok Probe';
+      btn.classList.toggle('accent-active', state.probesPlugged);
+      if (state.probesPlugged) updateDynamicCables();
+    }
+
+    function resetProbes() {
+      blackProbePen.position.copy(DEFAULT_BLACK_PROBE_POS);
+      redProbePen.position.copy(DEFAULT_RED_PROBE_POS);
+      state.probeTiltDeg = 18;
+      document.getElementById('probe-tilt').value = 18;
+      document.getElementById('tilt-label').textContent = '18°';
+      applyProbeTilt();
+      updateDynamicCables();
+      showToast('Posisi probe direset');
+    }
+
+    function applyProbeTilt() {
+      const rad = THREE.MathUtils.degToRad(state.probeTiltDeg);
+      blackProbePen.rotation.set(0.18, 0.25, -rad);
+      redProbePen.rotation.set(0.18, -0.25, rad);
+    }
+
+    // ============================================================
+    // EVENT POINTER, KEYBOARD & UI
+    // ============================================================
+    function updatePointerNDC(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function getParentProbe(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.userData && cur.userData.isProbe) return cur;
+        cur = cur.parent;
+      }
+      return null;
+    }
+
+    function bindEvents() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('pointerdown', (e) => {
+        updatePointerNDC(e);
+        pointerDownPos.set(e.clientX, e.clientY);
+        raycaster.setFromCamera(pointer, camera);
+
+        // Prioritas 1: drag pena probe
+        if (state.probesPlugged) {
+          const probeHits = raycaster.intersectObjects(draggableProbes, true);
+          if (probeHits.length > 0) {
+            const p = getParentProbe(probeHits[0].object);
+            if (p) {
+              activeDragProbe = p;
+              controls.enabled = false;
+              const camDir = new THREE.Vector3();
+              camera.getWorldDirection(camDir);
+              dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), activeDragProbe.position);
+              if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+                dragOffset.copy(activeDragProbe.position).sub(dragIntersect);
+              }
+              activeDragProbe.userData.handleMat.emissive.setHex(0x334155);
+              dom.setPointerCapture(e.pointerId);
+              return;
+            }
+          }
+        }
+      });
+
+      dom.addEventListener('pointermove', (e) => {
+        if (!activeDragProbe) return;
+        updatePointerNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+        if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+          activeDragProbe.position.copy(dragIntersect.add(dragOffset));
+          updateDynamicCables();
+        }
+      });
+
+      dom.addEventListener('pointerup', (e) => {
+        if (activeDragProbe) {
+          activeDragProbe.userData.handleMat.emissive.setHex(0x000000);
+          activeDragProbe = null;
+          controls.enabled = true;
+          dom.releasePointerCapture(e.pointerId);
+          return;
+        }
+
+        // Deteksi klik singkat (bukan orbit drag)
+        const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (dist > 6) return;
+
+        updatePointerNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+        if (hits.length > 0) {
+          const action = hits[0].object.userData.action;
+          if (action === 'cycleMode') cycleMode();
+          else if (action === 'toggleClamp') toggleClamp();
+          else if (action === 'toggleHoldBacklight') toggleHoldBacklight();
+          else if (action === 'toggleRel') toggleRel();
+          else if (action === 'pressSet') pressSetButton();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          toggleClamp();
+        }
+      });
+
+      document.getElementById('btn-collapse').addEventListener('click', (e) => {
+        const panel = document.getElementById('control-panel');
+        const isCollapsed = panel.classList.toggle('collapsed');
+        e.currentTarget.textContent = isCollapsed ? '+' : '−';
+      });
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      });
+
+      document.querySelectorAll('.sub-pill').forEach(pill => {
+        pill.addEventListener('click', () => setOhmSubMode(pill.dataset.sub));
+      });
+
+      document.getElementById('btn-set-submode').addEventListener('click', pressSetButton);
+      document.getElementById('btn-set-panel').addEventListener('click', pressSetButton);
+      document.getElementById('btn-hbl').addEventListener('click', toggleHoldBacklight);
+      document.getElementById('btn-rel').addEventListener('click', toggleRel);
+
+      document.getElementById('btn-clamp').addEventListener('click', toggleClamp);
+      document.getElementById('btn-backlight').addEventListener('click', toggleBacklight);
+      document.getElementById('btn-plug').addEventListener('click', toggleProbesPlugged);
+      document.getElementById('btn-reset-probe').addEventListener('click', resetProbes);
+
+      document.getElementById('probe-tilt').addEventListener('input', (e) => {
+        state.probeTiltDeg = Number(e.target.value);
+        document.getElementById('tilt-label').textContent = `${state.probeTiltDeg}°`;
+        applyProbeTilt();
+        updateDynamicCables();
+      });
+
+      document.getElementById('btn-case').addEventListener('click', (e) => {
+        state.showCase = !state.showCase;
+        caseGroup.visible = state.showCase;
+        e.currentTarget.textContent = state.showCase ? 'Sembunyikan Tas' : 'Tampilkan Tas Penyimpanan';
+        e.currentTarget.classList.toggle('active', state.showCase);
+      });
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // ============================================================
+    // LOOP ANIMASI
+    // ============================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      // Animasi melayang halus (tanpa lantai)
+      if (meterGroup) {
+        meterGroup.position.y = Math.sin(t * 1.15) * 0.14;
+      }
+      if (caseGroup && caseGroup.visible) {
+        caseGroup.position.y = -0.25 + Math.sin(t * 0.95 + 1.2) * 0.12;
+      }
+
+      // Animasi rahang clamp & pelatuk
+      const targetClamp = state.clampOpen ? 1 : 0;
+      state.clampProgress += (targetClamp - state.clampProgress) * 0.14;
+      if (leftJawPivot) leftJawPivot.rotation.z = state.clampProgress * 0.42;
+      if (triggerPivot) triggerPivot.rotation.z = -state.clampProgress * 0.24;
+
+      // Animasi putar dial merah murni CCW
+      if (dialGroup) {
+        currentDialAngleRad += (targetDialAngleRad - currentDialAngleRad) * 0.16;
+        dialGroup.rotation.z = currentDialAngleRad;
+      }
+
+      // Jaga kabel fleksibel tetap tersinkronisasi saat meter melayang
+      if (state.probesPlugged) {
+        updateDynamicCables();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
