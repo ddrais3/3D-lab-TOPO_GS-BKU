@@ -5011,6 +5011,10 @@
 
 return { group: spduGroup,
       measurementAnchors(){return [
+        ['BTS_K_IN_P','Kontaktor BTS 2T1 / input (+)',bts2T1Start],['BTS_K_IN_N','Kontaktor BTS 6T3 / input (−)',bts6T3Start],
+        ['BTS_K_OUT_P','Kontaktor BTS 1L1 / output (+)',bts1L1Start],['BTS_K_OUT_N','Kontaktor BTS 5L3 / output (−)',bts5L3Start],
+        ['BTS_SENSOR_IN','TB6 pin 6 / sensor BTS masuk',tb6Pin6End],['BTS_SENSOR_OUT','TB6 pin 5 / sensor BTS keluar',lvdTb6Pin5Start],
+        ['BTS_UK_P','UK10 SPDU BTS (+)',ukBtsPosEnd],['BTS_UK_N','UK10 SPDU BTS (−)',ukBtsNegEnd],
         ['TB3_P','TB3 SPDU positif daya',tb3PosStart],['TB3_N','TB3 SPDU negatif',tb3NegStart],['CONTROL_P','TB3 SPDU keluaran MCB 2A',tb3Mcb2AEnd],['CONTROL_N','Return suplai kontrol',tb3NegStart],
         ['BUS_P','Busbar SPDU (+)',new THREE.Vector3(7.15,8.72,frontMountZ+0.5)],['BUS_N','Busbar SPDU (−)',new THREE.Vector3(-13.65,8.72,frontMountZ+0.5)],
         ['K_IN_P','Kontaktor VSAT 2T1 / input (+)',vsat2T1Start],['K_IN_N','Kontaktor VSAT 6T3 / input (−)',vsat6T3Start],
@@ -11920,16 +11924,17 @@ return { group: spduGroup,
       });
 
 
-      const METER_NODE_BY_ID=Object.freeze({'SPDU-MCB2-bawah':'MCB2_IN','SPDU-MCB2-atas':'MCB2_OUT','PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'});
+      const METER_NODE_BY_ID=Object.freeze({'PWR-MCB-BTS-atas':'MCB10_IN','PWR-MCB-BTS-bawah':'MCB10_OUT','PWR-UK10-2':'BOX_BTS_P','SPDU-MCB2-bawah':'MCB2_IN','SPDU-MCB2-atas':'MCB2_OUT','PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'});
       // Battery-only terminal graph: passive loads are not modelled as ideal shorts.
       function solveVsatCircuit(input){
         const parent=new Map();const root=n=>{if(!parent.has(n))parent.set(n,n);if(parent.get(n)!==n)parent.set(n,root(parent.get(n)));return parent.get(n);};
         const join=(a,b)=>parent.set(root(a),root(b));
         const wires=[['BAT_P','TB1_P'],['BAT_N','TB1_N'],['TB1_P','DC1_IN'],['TB1_N','DC2_IN'],['DC1_OUT','BUS_P'],['DC2_OUT','BUS_N'],['BUS_P','TB3_P'],['BUS_N','TB3_N'],['BUS_P','MCB2_IN'],['MCB2_OUT','CONTROL_P'],['BUS_N','CONTROL_N'],['TB3_P','K_IN_P'],['TB3_N','K_IN_N'],['K_OUT_P','UK_P'],['K_OUT_N','SENSOR_IN'],['SENSOR_IN','SENSOR_OUT'],['SENSOR_OUT','UK_N'],['UK_N','MCB4_IN'],['UK_P','BOX_UK_P'],['BOX_UK_P','VSAT_P'],['MCB4_OUT','VSAT_N']];
+        wires.push(['TB3_P','BTS_K_IN_P'],['TB3_N','BTS_K_IN_N'],['BTS_K_OUT_P','BTS_UK_P'],['BTS_K_OUT_N','BTS_SENSOR_IN'],['BTS_SENSOR_IN','BTS_SENSOR_OUT'],['BTS_SENSOR_OUT','BTS_UK_N'],['BTS_UK_N','MCB10_IN'],['BTS_UK_P','BOX_BTS_P'],['BOX_BTS_P','BTS_P'],['MCB10_OUT','BTS_N']);
         for(const device of ['MODEM','ROUTER','FAN'])wires.push(['VSAT_P',device+'_P'],['VSAT_N',device+'_N']);
         wires.forEach(([a,b])=>join(a,b));if(input.dc1)join('DC1_IN','DC1_OUT');if(input.dc2)join('DC2_IN','DC2_OUT');
         const coil=input.source&&input.dc1&&input.dc2&&input.mcb2&&input.converter&&input.board&&input.permit;
-        if(coil){join('K_IN_P','K_OUT_P');join('K_IN_N','K_OUT_N');}if(input.mcb4)join('MCB4_IN','MCB4_OUT');if(input.mcb2)join('MCB2_IN','MCB2_OUT');
+        if(coil){join('K_IN_P','K_OUT_P');join('K_IN_N','K_OUT_N');join('BTS_K_IN_P','BTS_K_OUT_P');join('BTS_K_IN_N','BTS_K_OUT_N');}if(input.mcb10)join('MCB10_IN','MCB10_OUT');if(input.mcb4)join('MCB4_IN','MCB4_OUT');if(input.mcb2)join('MCB2_IN','MCB2_OUT');
         function potential(node){const key=root(node);if(!input.source)return null;if(key===root('BAT_P'))return 0;if(key===root('BAT_N'))return -50;return null;}
         function measure(red,black){if(!red||!black||!parent.has(red)||!parent.has(black))return null;if(root(red)===root(black))return 0;const r=potential(red),b=potential(black);return r===null||b===null?null:r-b;}
         return {measure,potential,coil};
@@ -11978,11 +11983,11 @@ return { group: spduGroup,
         for(const [device,prefix] of [['MODEM','PWR-HUGHES-'],['ROUTER','PWR-RTR-VSAT-LEAD-'],['FAN','PWR-FAN-VSAT-']]){
           for(const [suffix,pol] of [['POS0','P'],['NEG48','N']]){let wire=null;scene.traverse(o=>{if(!wire&&o.userData.inspectMeta?.id===prefix+suffix&&o.geometry?.parameters?.path)wire=o;});if(wire){const pos=wire.localToWorld(wire.geometry.parameters.path.getPoint(0));addTerminalPoint(device+'_'+pol,device+' input '+(pol==='P'?'+0V':'−48V'),pos);}}
         }
-        for(const [id,node,label] of [['PWR-UK10-1','BOX_UK_P','UK10 positif VSAT · box MCB'],['PWR-TB-VSAT-NEG48','VSAT_N','Terminal rak VSAT −48V'],['PWR-TB-VSAT-POS0','VSAT_P','Terminal rak VSAT +0V']]){
+        for(const [id,node,label] of [['PWR-UK10-2','BOX_BTS_P','UK10 positif BTS · keluaran menuju beban'],['PWR-UK10-1','BOX_UK_P','UK10 positif VSAT · box MCB'],['PWR-TB-VSAT-NEG48','VSAT_N','Terminal rak VSAT −48V'],['PWR-TB-VSAT-POS0','VSAT_P','Terminal rak VSAT +0V']]){
           const box=new THREE.Box3();scene.traverse(o=>{if(o.isMesh&&o.userData.inspectMeta?.id===id)box.expandByObject(o);});if(!box.isEmpty())addTerminalPoint(node,label,box.getCenter(new THREE.Vector3()));
         }
         const points=[
-          [/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-1$/,'UK10 VSAT Box MCB']
+          [/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-[12]$/,'UK10 Box MCB']
         ];
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
         function meterReading(){
@@ -11991,11 +11996,11 @@ return { group: spduGroup,
           if(q('mode').value!=='VDC')return {value:'—',hint:'Pembacaan simulasi saat ini tersedia pada mode V DC.'};
           
           const nodeOf=point=>point.node||METER_NODE_BY_ID[point.id];
-          const red=nodeOf(probes.red),black=nodeOf(probes.black);if(!red||!black)return {value:'—',hint:'Titik ini belum termasuk jaringan baterai → VSAT.'};
+          const red=nodeOf(probes.red),black=nodeOf(probes.black);if(!red||!black)return {value:'—',hint:'Titik ini belum termasuk jaringan baterai → VSAT/BTS.'};
           const settings=learningLab.electricalSettings();
-          const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn()});
+          const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});
           const reading=circuit.measure(red,black);
-          return reading===null?{value:'—',hint:'Titik mengambang: hubungan ke sumber terputus. Potensial beban terisolasi belum ditentukan.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Baterai 50,0 V · kontaktor VSAT '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
+          return reading===null?{value:'—',hint:'Titik mengambang: hubungan ke sumber terputus. Potensial beban terisolasi belum ditentukan.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Baterai 50,0 V · kontaktor VSAT/BTS '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
         }
         function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
