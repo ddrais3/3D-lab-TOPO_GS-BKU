@@ -54,6 +54,16 @@
     #right-tools-panel {width:auto;flex:1;min-width:0;max-height:none;overflow-x:auto;overflow-y:hidden;padding:8px;border-radius:12px;}
     #right-tools-panel>div {flex-direction:row;align-items:center;gap:6px;width:max-content;}
     #right-tools-panel button {white-space:nowrap;flex:none;}
+
+    #right-tools-panel {overflow:visible;}
+    #right-tools-panel .tool-main-row {display:flex;align-items:center;gap:6px;width:max-content;}
+    .tool-view-menu {position:relative;flex:none;}
+    .tool-view-menu summary {list-style:none;cursor:pointer;white-space:nowrap;font-size:10px;padding:7px 9px;border:1px solid #475569;border-radius:8px;background:#1e293b;color:#f1f5f9;}
+    .tool-view-menu summary::-webkit-details-marker {display:none;}
+    .tool-view-menu[open] summary {border-color:#38bdf8;color:#7dd3fc;}
+    .tool-view-options {position:absolute;top:calc(100% + 8px);right:0;z-index:80;min-width:210px;display:flex;flex-direction:column;gap:7px;padding:10px;background:#172235;border:1px solid #475569;border-radius:12px;box-shadow:0 14px 28px #0008;}
+    .tool-view-options .tool-select-label {display:flex;flex-direction:column;align-items:stretch;gap:5px;color:#cbd5e1;font-size:11px;}
+    .tool-view-options button {text-align:left;font-size:11px;padding:8px 10px;border:1px solid #475569;border-radius:8px;background:#1e293b;color:#f1f5f9;}
     #learning-lab {position:fixed;right:16px;top:150px;bottom:18px;width:350px;max-width:calc(100vw - 32px);z-index:35;color:#19374c;background:#eef4f8f5;border:1px solid #c6d6e0;border-radius:18px;box-shadow:0 12px 36px #132f4926;font:13px Inter,Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden;backdrop-filter:blur(14px);}
     #learning-lab.collapsed {bottom:auto;}
     #learning-lab .lab-header {padding:16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d3e1ea;gap:12px;}
@@ -223,16 +233,16 @@
   <div id="right-tools-wrapper" class="fixed top-[92px] right-3 z-20 flex flex-col items-end gap-1.5">
     <button id="btn-toggle-tools" type="button" aria-controls="right-tools-panel" aria-expanded="true" class="glass-panel btn-cad px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-sky-300 border border-slate-700">Hide Tools</button>
     <div id="right-tools-panel" class="w-44 sm:w-48 max-h-[calc(100dvh-142px)] overflow-y-auto glass-panel rounded-2xl p-2.5">
-      <!-- Engineering Tools Section -->
-      <div class="flex flex-col gap-1">
-        <span class="font-mono-tech text-[10px] text-slate-400 uppercase px-1">Tools:</span>
-        <label class="tool-select-label">Mode tampilan <select id="tool-render-mode" class="btn-cad text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800"><option value="realistic">Material normal</option><option value="wireframe">Wireframe</option></select></label>
-        <button id="btn-xray-soil" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Transparansi tanah</button>
-        <button id="btn-toggle-dims" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Dimensi (mm)</button>
+      <div class="tool-main-row">
+        <button id="btn-meter-ui" type="button" aria-controls="meter-ui" aria-expanded="false" class="btn-cad text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Multimeter</button>
+        <button id="btn-learning-lab" type="button" aria-controls="learning-lab" aria-expanded="false" class="btn-cad text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Lab Interaktif</button>
         <label class="tool-select-label">Pintu kabinet <select id="tool-cabinet-state" class="btn-cad text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800"><option value="closed">Tertutup</option><option value="open">Terbuka</option><option value="hidden">Sembunyikan</option><option value="mixed" disabled>Sebagian terbuka</option></select></label>
-        <button id="btn-measure" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Ukur jarak</button>
-        <button id="btn-meter-ui" type="button" aria-controls="meter-ui" aria-expanded="false" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Alat Ukur</button>
-        <button id="btn-learning-lab" type="button" aria-controls="learning-lab" aria-expanded="false" class="btn-cad text-left text-[11px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70">Lab Interaktif</button>
+        <details id="tool-view-menu" class="tool-view-menu"><summary class="btn-cad">Tampilan ▾</summary><div class="tool-view-options">
+          <label class="tool-select-label">Mode tampilan <select id="tool-render-mode" class="btn-cad text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800"><option value="realistic">Material normal</option><option value="wireframe">Wireframe</option></select></label>
+          <button id="btn-xray-soil" class="btn-cad">Transparansi tanah</button>
+          <button id="btn-toggle-dims" class="btn-cad">Dimensi (mm)</button>
+          <button id="btn-measure" class="btn-cad">Ukur jarak</button>
+        </div></details>
       </div>
     </div>
   </div>
