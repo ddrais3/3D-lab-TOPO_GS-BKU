@@ -784,12 +784,13 @@
       });
 
       const actuatorGroup = new THREE.Group();
+      const actuatorMat = darkBodyMat.clone();
       [-0.58, 0.58].forEach((ax) => {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.38, 2.2, 0.72), darkBodyMat);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.38, 2.2, 0.72), actuatorMat);
         rail.position.set(ax, 0, 0);
         actuatorGroup.add(rail);
       });
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.65, 0.62), darkBodyMat);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.65, 0.62), actuatorMat);
       actuatorGroup.add(bridge);
       actuatorGroup.position.set(0, 0, D * 0.56);
       cGroup.add(actuatorGroup);
@@ -805,6 +806,13 @@
           ? actuatorGroup.position.z + (targetZ - actuatorGroup.position.z) * alpha
           : targetZ;
         actuatorInitialized = true;
+        if (cGroup.userData.coilEnergized !== Boolean(energized)) {
+          actuatorMat.color.setHex(energized ? 0x22c55e : 0x181b20);
+          // Trace mode can temporarily clone materials; update the visible H too.
+          actuatorGroup.children.forEach(part => {
+            part.material.color.setHex(energized ? 0x22c55e : 0x181b20);
+          });
+        }
         cGroup.userData.coilEnergized = Boolean(energized);
       };
 
