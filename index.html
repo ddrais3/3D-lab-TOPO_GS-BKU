@@ -11933,7 +11933,7 @@ return { group: spduGroup,
 
 
       const METER_NODE_BY_ID=Object.freeze({'PWR-MCB-BTS-atas':'MCB10_IN','PWR-MCB-BTS-bawah':'MCB10_OUT','PWR-UK10-2':'BOX_BTS_P','SPDU-MCB2-bawah':'MCB2_IN','SPDU-MCB2-atas':'MCB2_OUT','PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'});
-      // Battery-only terminal graph: passive loads are not modelled as ideal shorts.
+      // DC terminal graph: passive loads are not modelled as ideal shorts.
       function solveVsatCircuit(input){
         const parent=new Map();const root=n=>{if(!parent.has(n))parent.set(n,n);if(parent.get(n)!==n)parent.set(n,root(parent.get(n)));return parent.get(n);};
         const join=(a,b)=>parent.set(root(a),root(b));
@@ -11946,9 +11946,21 @@ return { group: spduGroup,
         const dc5=dc12&&input.stepdown!==false;
         const coil=input.source&&input.dc1&&input.dc2&&input.mcb2&&input.converter&&input.board&&input.permit;
         if(coil){join('K_IN_P','K_OUT_P');join('K_IN_N','K_OUT_N');join('BTS_K_IN_P','BTS_K_OUT_P');join('BTS_K_IN_N','BTS_K_OUT_N');}if(input.mcb10)join('MCB10_IN','MCB10_OUT');if(input.mcb4)join('MCB4_IN','MCB4_OUT');if(input.mcb2)join('MCB2_IN','MCB2_OUT');
-        function potential(node){const key=root(node);if(!input.source)return null;if(key===root('BAT_P'))return 0;if(key===root('BAT_N'))return -50;return null;}
-        function domain(node){const r=root(node);for(const [p,n,voltage,key] of [['D12_P','D12_N',dc12?12:0,'12V'],['D5_P','D5_N',dc5?5:0,'5V'],['DRV_V_P','DRV_V_N',coil?48:0,'coilVSAT'],['DRV_B_P','DRV_B_N',coil?48:0,'coilBTS']]){if(r===root(p))return {key,value:voltage};if(r===root(n))return {key,value:0};}return null;}
-        function measure(red,black){if(!red||!black||!parent.has(red)||!parent.has(black))return null;if(root(red)===root(black))return 0;const rd=domain(red),bd=domain(black);if(rd||bd)return rd&&bd&&rd.key===bd.key?rd.value-bd.value:null;const r=potential(red),b=potential(black);return r===null||b===null?null:r-b;}
+        // All converter returns share BUS_N, never chassis/earth or BAT_P.
+        join('BUS_N','D12_N');join('D12_N','D5_N');
+        // Voltage constraints retain relative readings even on a floating island.
+        const edges=new Map();
+        function voltage(p,n,value){const a=root(n),b=root(p);if(!edges.has(a))edges.set(a,[]);if(!edges.has(b))edges.set(b,[]);edges.get(a).push([b,value]);edges.get(b).push([a,-value]);}
+        if(input.source)voltage('BAT_P','BAT_N',50);
+        voltage('D12_P','D12_N',dc12?12:0);
+        voltage('D5_P','D5_N',dc5?5:0);
+        voltage('DRV_V_P','DRV_V_N',coil?48:0);
+        voltage('DRV_B_P','DRV_B_N',coil?48:0);
+        const levels=new Map();let island=0;
+        for(const node of parent.keys()){const start=root(node);if(levels.has(start))continue;const queue=[start];levels.set(start,{island,value:0});for(let i=0;i<queue.length;i++){const from=queue[i];for(const [to,delta] of edges.get(from)||[]){if(levels.has(to))continue;levels.set(to,{island,value:levels.get(from).value+delta});queue.push(to);}}island++;}
+        function measure(red,black){if(!red||!black||!parent.has(red)||!parent.has(black))return null;const r=levels.get(root(red)),b=levels.get(root(black));return r.island===b.island?r.value-b.value:null;}
+        function potential(node){return input.source?measure(node,'BAT_P'):null;}
+
 
         return {measure,potential,coil};
       }
@@ -12014,7 +12026,7 @@ return { group: spduGroup,
           const settings=learningLab.electricalSettings();
           const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});
           const reading=circuit.measure(red,black);
-          return reading===null?{value:'—',hint:'Titik mengambang atau referensi antar-rangkaian belum dipetakan. Ukur dalam pasangan suplai yang sama.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Acuan: baterai 50V, koil aktif 48V, converter 12V/5V · kontaktor '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
+          return reading===null?{value:'—',hint:'Titik mengambang atau tidak memiliki referensi bersama. Negatif 50V, 12V, dan 5V terhubung; output converter mati dianggap 0V.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Acuan: baterai 50V, koil aktif 48V, converter 12V/5V · kontaktor '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
         }
         function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
