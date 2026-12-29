@@ -793,6 +793,20 @@
       actuatorGroup.add(bridge);
       actuatorGroup.position.set(0, 0, D * 0.56);
       cGroup.add(actuatorGroup);
+      // Illustrative mechanical travel in local coordinates: +Z is outward.
+      // Only the H actuator moves; terminals, housing and cables remain fixed.
+      const actuatorOutZ = D * 0.56;
+      const actuatorTravel = 0.36;
+      let actuatorInitialized = false;
+      cGroup.userData.updateActuator = (energized, dt) => {
+        const targetZ = actuatorOutZ - (energized ? actuatorTravel : 0);
+        const alpha = 1 - Math.exp(-22 * Math.max(0, Math.min(dt, 0.1)));
+        actuatorGroup.position.z = actuatorInitialized
+          ? actuatorGroup.position.z + (targetZ - actuatorGroup.position.z) * alpha
+          : targetZ;
+        actuatorInitialized = true;
+        cGroup.userData.coilEnergized = Boolean(energized);
+      };
 
       const coilBlock = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 1.65), darkBodyMat);
       coilBlock.position.set(0, H / 2 + 0.55, 0.35);
@@ -5010,6 +5024,10 @@
 
 
 return { group: spduGroup,
+      updateContactors(energized, dt){
+        contactorVsat.userData.updateActuator(energized, dt);
+        contactorBts.userData.updateActuator(energized, dt);
+      },
       measurementAnchors(){return [
         ['DRV_V_P','KONTAKTOR pin 1 · VSAT +',gPin1Start],['DRV_V_N','KONTAKTOR pin 2 · VSAT −',new THREE.Vector3(greenPinWorldXs[1],greenTbWorldY,greenTbWorldZ)],
         ['DRV_B_P','KONTAKTOR pin 3 · BTS +',new THREE.Vector3(greenPinWorldXs[2],greenTbWorldY,greenTbWorldZ)],['DRV_B_N','KONTAKTOR pin 4 · BTS −',new THREE.Vector3(greenPinWorldXs[3],greenTbWorldY,greenTbWorldZ)],
@@ -12175,11 +12193,12 @@ return { group: spduGroup,
           const box=new THREE.Box3();scene.traverse(o=>{if(o.isMesh&&o.userData.inspectMeta?.id===id)box.expandByObject(o);});if(box.isEmpty())continue;
           const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.006,10,8),new THREE.MeshBasicMaterial({color:0x22c55e}));lamp.position.copy(box.getCenter(new THREE.Vector3()));lamp.position.y=box.max.y+0.012;scene.add(lamp);indicators.push(lamp);
         }
-        function update(){
+        function update(dt){
           const doorStates=[...cabinetDoors.map(d=>d.isOpen),odcRearDoorOpen];
           document.getElementById('tool-cabinet-state').value=cabinetDoorsHidden?'hidden':doorStates.every(Boolean)?'open':doorStates.some(Boolean)?'mixed':'closed';
           animatedCables.forEach(({dot,cable,phase})=>{cable.updateWorldMatrix(true,false);dot.position.copy(cable.localToWorld(cable.geometry.parameters.path.getPointAt((performance.now()/7000+phase)%1)));});
           const state=powerState();
+          mountedSPDU.updateContactors(state.contactor, dt);
           el('sim-toggle').textContent=sim.active?'Akhiri simulasi':'Mulai simulasi';el('sim-reset').disabled=!sim.active;
           controlsSpec.forEach(([k])=>{simInputs[k].checked=sim[k];simInputs[k].disabled=!sim.active;});
           [['power',vsatMcbFeedSource.userData.getOn(),'MCB 4A VSAT'],['bts-mcb',btsMcbFeedSource.userData.getOn(),'MCB 10A BTS'],['control-mcb',mountedSPDU.getControlMcbOn(),'MCB 2A SPDU']].forEach(([id,on,name])=>{el(id).disabled=!sim.active;el(id).textContent=name+': '+(on?'ON':'OFF');});
@@ -12199,9 +12218,9 @@ return { group: spduGroup,
       function animate() {
         requestAnimationFrame(animate);
         if (mountedSPDU) mountedSPDU.update();
-        learningLab.update();
-        meterUI.update();
         const dt = clock.getDelta();
+        learningLab.update(dt);
+        meterUI.update();
         const elapsed = clock.getElapsedTime();
 
         if (camAnim) {
