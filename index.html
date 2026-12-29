@@ -5011,6 +5011,14 @@
 
 return { group: spduGroup,
       measurementAnchors(){return [
+        ['DRV_V_P','KONTAKTOR pin 1 · VSAT +',gPin1Start],['DRV_V_N','KONTAKTOR pin 2 · VSAT −',new THREE.Vector3(greenPinWorldXs[1],greenTbWorldY,greenTbWorldZ)],
+        ['DRV_B_P','KONTAKTOR pin 3 · BTS +',new THREE.Vector3(greenPinWorldXs[2],greenTbWorldY,greenTbWorldZ)],['DRV_B_N','KONTAKTOR pin 4 · BTS −',new THREE.Vector3(greenPinWorldXs[3],greenTbWorldY,greenTbWorldZ)],
+        ['COIL_V_P','Koil kontaktor VSAT (+)',vsatSensorPosWorld],['COIL_V_N','Koil kontaktor VSAT (−)',vsatSensorNegWorld],['COIL_B_P','Koil kontaktor BTS (+)',btsSensorPosWorld],['COIL_B_N','Koil kontaktor BTS (−)',btsSensorNegWorld],
+        ['D12_P','Converter output 12V (+)',lvdPin12PlusDcDcEnd],['D12_N','Converter output 12V (−)',lvdPin12MinusDcDcEnd],
+        ['D12_P','TB4 distribusi 12V (+)',lvdPin12PlusNearFanEnd],['D12_N','TB4 distribusi 12V (−)',lvdPin12MinusNearFanEnd],
+        ['RPI_P','Input 12V modul suplai CONNEX/Raspberry Pi (+)',connexPwrPosWorld],['RPI_N','Input 12V modul suplai CONNEX/Raspberry Pi (−)',connexPwrNegWorld],
+        ['D5_N','Output penurun 5V (−)',new THREE.Vector3(1.5-(8.1*lvdScaleX+lvdParts.tb4Pin2.userData.pinTargets[0].cz),T+lvdTopY+0.98,-14.2-8.2)],
+        ['D5_P','Output penurun 5V (+)',new THREE.Vector3(1.5-(8.1*lvdScaleX+lvdParts.tb4Pin2.userData.pinTargets[1].cz),T+lvdTopY+0.98,-14.2-8.2)],
         ['BTS_K_IN_P','Kontaktor BTS 2T1 / input (+)',bts2T1Start],['BTS_K_IN_N','Kontaktor BTS 6T3 / input (−)',bts6T3Start],
         ['BTS_K_OUT_P','Kontaktor BTS 1L1 / output (+)',bts1L1Start],['BTS_K_OUT_N','Kontaktor BTS 5L3 / output (−)',bts5L3Start],
         ['BTS_SENSOR_IN','TB6 pin 6 / sensor BTS masuk',tb6Pin6End],['BTS_SENSOR_OUT','TB6 pin 5 / sensor BTS keluar',lvdTb6Pin5Start],
@@ -11933,10 +11941,15 @@ return { group: spduGroup,
         wires.push(['TB3_P','BTS_K_IN_P'],['TB3_N','BTS_K_IN_N'],['BTS_K_OUT_P','BTS_UK_P'],['BTS_K_OUT_N','BTS_SENSOR_IN'],['BTS_SENSOR_IN','BTS_SENSOR_OUT'],['BTS_SENSOR_OUT','BTS_UK_N'],['BTS_UK_N','MCB10_IN'],['BTS_UK_P','BOX_BTS_P'],['BOX_BTS_P','BTS_P'],['MCB10_OUT','BTS_N']);
         for(const device of ['MODEM','ROUTER','FAN'])wires.push(['VSAT_P',device+'_P'],['VSAT_N',device+'_N']);
         wires.forEach(([a,b])=>join(a,b));if(input.dc1)join('DC1_IN','DC1_OUT');if(input.dc2)join('DC2_IN','DC2_OUT');
+        wires.push(['DRV_V_P','COIL_V_P'],['DRV_V_N','COIL_V_N'],['DRV_B_P','COIL_B_P'],['DRV_B_N','COIL_B_N'],['D12_P','RPI_P'],['D12_N','RPI_N'],['D5_P','SWITCH_P'],['D5_N','SWITCH_N']);wires.forEach(([a,b])=>join(a,b));
+        const dc12=input.source&&input.dc1&&input.dc2&&input.mcb2&&input.converter;
+        const dc5=dc12&&input.stepdown!==false;
         const coil=input.source&&input.dc1&&input.dc2&&input.mcb2&&input.converter&&input.board&&input.permit;
         if(coil){join('K_IN_P','K_OUT_P');join('K_IN_N','K_OUT_N');join('BTS_K_IN_P','BTS_K_OUT_P');join('BTS_K_IN_N','BTS_K_OUT_N');}if(input.mcb10)join('MCB10_IN','MCB10_OUT');if(input.mcb4)join('MCB4_IN','MCB4_OUT');if(input.mcb2)join('MCB2_IN','MCB2_OUT');
         function potential(node){const key=root(node);if(!input.source)return null;if(key===root('BAT_P'))return 0;if(key===root('BAT_N'))return -50;return null;}
-        function measure(red,black){if(!red||!black||!parent.has(red)||!parent.has(black))return null;if(root(red)===root(black))return 0;const r=potential(red),b=potential(black);return r===null||b===null?null:r-b;}
+        function domain(node){const r=root(node);for(const [p,n,voltage,key] of [['D12_P','D12_N',dc12?12:0,'12V'],['D5_P','D5_N',dc5?5:0,'5V'],['DRV_V_P','DRV_V_N',coil?48:0,'coilVSAT'],['DRV_B_P','DRV_B_N',coil?48:0,'coilBTS']]){if(r===root(p))return {key,value:voltage};if(r===root(n))return {key,value:0};}return null;}
+        function measure(red,black){if(!red||!black||!parent.has(red)||!parent.has(black))return null;if(root(red)===root(black))return 0;const rd=domain(red),bd=domain(black);if(rd||bd)return rd&&bd&&rd.key===bd.key?rd.value-bd.value:null;const r=potential(red),b=potential(black);return r===null||b===null?null:r-b;}
+
         return {measure,potential,coil};
       }
 
@@ -11986,6 +11999,7 @@ return { group: spduGroup,
         for(const [id,node,label] of [['PWR-UK10-2','BOX_BTS_P','UK10 positif BTS · keluaran menuju beban'],['PWR-UK10-1','BOX_UK_P','UK10 positif VSAT · box MCB'],['PWR-TB-VSAT-NEG48','VSAT_N','Terminal rak VSAT −48V'],['PWR-TB-VSAT-POS0','VSAT_P','Terminal rak VSAT +0V']]){
           const box=new THREE.Box3();scene.traverse(o=>{if(o.isMesh&&o.userData.inspectMeta?.id===id)box.expandByObject(o);});if(!box.isEmpty())addTerminalPoint(node,label,box.getCenter(new THREE.Vector3()));
         }
+        for(const [suffix,pol] of [['POS','P'],['NEG','N']]){let wire=null;scene.traverse(o=>{if(!wire&&o.userData.inspectMeta?.id==='TEL-SWC-01-PWR-5V-'+suffix&&o.geometry?.parameters?.path)wire=o;});if(wire)addTerminalPoint('SWITCH_'+pol,'Switch TOPO input 5V '+(pol==='P'?'(+)':'(−)'),wire.localToWorld(wire.geometry.parameters.path.getPoint(0)));}
         const points=[
           [/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-[12]$/,'UK10 Box MCB']
         ];
@@ -12000,7 +12014,7 @@ return { group: spduGroup,
           const settings=learningLab.electricalSettings();
           const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});
           const reading=circuit.measure(red,black);
-          return reading===null?{value:'—',hint:'Titik mengambang: hubungan ke sumber terputus. Potensial beban terisolasi belum ditentukan.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Baterai 50,0 V · kontaktor VSAT/BTS '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
+          return reading===null?{value:'—',hint:'Titik mengambang atau referensi antar-rangkaian belum dipetakan. Ukur dalam pasangan suplai yang sama.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Acuan: baterai 50V, koil aktif 48V, converter 12V/5V · kontaktor '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
         }
         function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
