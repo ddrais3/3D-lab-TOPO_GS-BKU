@@ -150,6 +150,14 @@
     #meter-ui .meter-jaw{position:absolute;top:-45px;left:30px;width:96px;height:86px;border:19px solid #e6332b;border-bottom:0;border-radius:56px 56px 0 0;background:transparent}#meter-ui .meter-brand{text-align:center;font-weight:800;letter-spacing:1px;font-size:10px}
     #meter-ui .meter-dial{display:grid;place-items:center;width:76px;height:76px;margin:9px auto;border:10px solid #444;border-radius:50%;background:#d82b27;color:white;font-weight:800}#meter-ui .meter-display{font:700 26px monospace;background:#b7d0c8;color:#213536;text-align:right;padding:6px;border:4px solid #181b20;border-radius:4px}#meter-ui .meter-jacks{display:flex;justify-content:space-around;margin-top:12px;font-size:10px}#meter-ui .meter-jacks span{border:5px solid #111;border-radius:50%;padding:5px;background:#454d53}#meter-ui .meter-jacks span:last-child{border-color:#d72d2d}
     #meter-ui label{display:block;margin:9px 0 4px;font-weight:700}#meter-ui select,#meter-ui button{font:inherit}#meter-ui select{width:100%;padding:8px;border:1px solid #b6ccd8;border-radius:7px;background:white;color:#17364b}#meter-ui .probe-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.probe-row div{padding:9px;border-radius:7px;background:white;border:1px solid #c9dce6}.probe-row strong{display:block}.probe-row small{display:block;overflow-wrap:anywhere;margin-top:4px}.probe-black{color:#1b2732}.probe-red{color:#d22d2d}#meter-ui p{line-height:1.5;color:#526a7a}
+
+    #meter-ui .meter-readout{display:flex;align-items:center;gap:10px;padding:12px;background:#20313a;color:#dff7ed;border-radius:12px;}
+    #meter-ui .meter-readout small{font-size:9px;letter-spacing:.08em;color:#a9c9c2;max-width:75px;}
+    #meter-ui .meter-readout strong{flex:1;text-align:right;font:700 25px monospace;white-space:nowrap;}
+    #meter-ui .meter-readout span{font-weight:700;font-size:10px;color:#76d9bd;min-width:54px;text-align:right;}
+    #meter-ui .meter-modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 12px;}
+    #meter-ui .meter-modes button{padding:9px 5px;border:1px solid #c1d4dd;border-radius:8px;background:white;color:#25485a;cursor:pointer;font-weight:700;}
+    #meter-ui .meter-modes button.active{background:#087fa4;color:white;border-color:#087fa4;}
     #meter-point-menu{position:fixed;z-index:110;min-width:180px;background:#142a3a;color:white;padding:7px;border:1px solid #3c7996;border-radius:8px;box-shadow:0 8px 25px #0006}#meter-point-menu button{display:block;width:100%;text-align:left;padding:9px;background:transparent;border:0;color:white;cursor:pointer}#meter-point-menu button:hover{background:#165f7d}#meter-point-menu small{display:block;padding:6px;color:#9dd9eb}
     @media(max-width:900px){#meter-ui{top:146px;max-height:calc(100vh - 158px)}}
   </style>
@@ -11998,12 +12006,13 @@ return { group: spduGroup,
         function potential(node){return input.source?measure(node,'BAT_P'):null;}
 
 
-        return {measure,potential,coil};
+        function continuity(a,b){return !!a&&!!b&&parent.has(a)&&parent.has(b)&&root(a)===root(b);}
+        return {measure,potential,coil,continuity};
       }
 
       const meterUI=(()=>{
         const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
-        panel.innerHTML=`<header><h2>Alat Ukur · ANENG</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-shell"><div class="meter-jaw"></div><div class="meter-brand">ANENG · CLAMP METER</div><div class="meter-dial" id="meter-dial">V⎓</div><div class="meter-display" id="meter-display">—</div><div class="meter-jacks"><span>COM</span><span>V Ω</span></div></div><label for="meter-mode">Posisi selektor</label><select id="meter-mode"><option value="VDC">V DC · tegangan baterai</option><option value="VAC">V AC</option><option value="ACA">A AC · rahang</option><option value="OHM">Ω · resistansi</option><option value="HZ">Hz · frekuensi</option><option value="OFF">OFF</option></select><label>Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik berwarna di terminal MCB (oranye atas, biru bawah), lalu pilih probe. Acuan baterai sementara: 50,0 V DC.</p></div>`;
+        panel.innerHTML=`<header><h2>Alat Ukur · DC</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-readout"><small>ALAT UKUR · SIMULASI</small><strong id="meter-display">—</strong><span id="meter-dial">V DC</span></div><div class="meter-modes" role="group" aria-label="Pilih mode alat ukur"><button type="button" data-mode="VDC" class="active">Tegangan DC</button><button type="button" data-mode="ADC">Arus DC</button><button type="button" data-mode="CONT">Continuity</button><button type="button" data-mode="OHM">Resistansi</button></div><label>Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur untuk menempel probe.</p></div>`;
         const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
         document.body.append(panel,menu);const q=id=>panel.querySelector('#meter-'+id),toggle=document.getElementById('btn-meter-ui');
         const probes={black:null,red:null};let candidate=null;
@@ -12052,21 +12061,30 @@ return { group: spduGroup,
           [/^PWR-TB-VSAT-(NEG48|POS0)$/,'Terminal VSAT'],[/^PWR-UK10-[12]$/,'UK10 Box MCB']
         ];
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
+        let meterMode='VDC';
         function meterReading(){
-          if(q('mode').value==='OFF')return {value:'',hint:'Alat ukur dimatikan.'};
           if(!probes.black||!probes.red)return {value:'—',hint:'Tempel probe hitam dan merah pada dua titik ukur.'};
-          if(q('mode').value!=='VDC')return {value:'—',hint:'Pembacaan simulasi saat ini tersedia pada mode V DC.'};
-          
           const nodeOf=point=>point.node||METER_NODE_BY_ID[point.id];
-          const red=nodeOf(probes.red),black=nodeOf(probes.black);if(!red||!black)return {value:'—',hint:'Titik ini belum termasuk jaringan baterai → VSAT/BTS.'};
+          const red=nodeOf(probes.red),black=nodeOf(probes.black);
+          if(!red||!black)return {value:'—',hint:'Titik ini belum dipetakan pada rangkaian DC.'};
           const settings=learningLab.electricalSettings();
-          const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});
-          const reading=circuit.measure(red,black);
-          return reading===null?{value:'—',hint:'Titik mengambang atau tidak memiliki referensi bersama. Negatif 50V, 12V, dan 5V terhubung; output converter mati dianggap 0V.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Acuan: baterai 50V, koil aktif 48V, converter 12V/5V · kontaktor '+(circuit.coil?'aktif (pemicu 48V tersedia)':'lepas')+' · pembacaan merah − hitam. Sumber PV belum diaktifkan.'};
+          const input={...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()};
+          const circuit=solveVsatCircuit(input);
+          if(meterMode==='VDC'){
+            const reading=circuit.measure(red,black);
+            return reading===null?{value:'—',hint:'Titik mengambang atau tidak memiliki referensi bersama.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Pembacaan merah − hitam. Baterai acuan 50 V; output converter mati 0 V.'};
+          }
+          if(meterMode==='ADC')return {value:'— A',hint:'Arus DC perlu nilai beban atau sensor arus. Model saat ini belum memuatnya; probe tegangan tidak mengukur arus seri.'};
+          const sourceOn=input.source&&input.dc1&&input.dc2;
+          const safe=!sourceOn&&!circuit.coil;
+          if(!safe)return {value:'—',hint:'Matikan sumber baterai dan pemicu koil sebelum uji continuity atau resistansi.'};
+          const connected=circuit.continuity(red,black);
+          if(meterMode==='CONT')return {value:connected?'TERSAMBUNG':'TERBUKA',hint:connected?'Kedua titik tersambung langsung dalam model.':'Tidak ada jalur langsung yang dimodelkan antara kedua titik.'};
+          return {value:connected?'0 Ω':'OL',hint:connected?'Jalur ideal dalam model: 0 Ω.':'Terbuka atau nilai resistansi komponen belum dimodelkan.'};
         }
-        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V⎓',VAC:'V~',ACA:'A~',OHM:'Ω',HZ:'Hz',OFF:'OFF'})[q('mode').value];const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
+        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V DC',ADC:'A DC',CONT:'BEEP',OHM:'Ω'})[meterMode];panel.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===meterMode));const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
-        toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);q('mode').onchange=refresh;
+        toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{meterMode=button.dataset.mode;refresh();});
         menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;syncProbeVisuals();refresh();});
         renderer.domElement.addEventListener('contextmenu',event=>{
           if(panel.hidden)return;event.preventDefault();menu.hidden=true;
