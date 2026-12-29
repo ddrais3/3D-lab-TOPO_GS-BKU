@@ -28,3 +28,6 @@ let pairs=0;for(let bits=0;bits<512;bits++){const input=Object.fromEntries(Objec
  for(const d of ['MODEM','ROUTER','FAN']){const result=g.measure(d+'_P',d+'_N');assert.strictEqual(result,g.coil&&input.mcb4?50:null);}
 }
 console.log(`PASS: syntax; ${nodes.length} nodes; ${cases.length} reference cases; 512 states; ${pairs} probe pairs.`);
+const supplyPairs=[['DRV_V_P','COIL_V_N',48],['COIL_B_P','DRV_B_N',48],['D12_P','RPI_N',12],['RPI_P','D12_N',12],['D5_P','SWITCH_N',5],['SWITCH_P','D5_N',5]];
+for(let bits=0;bits<1024;bits++){const keys=[...Object.keys(base),'stepdown'];const x=Object.fromEntries(keys.map((k,i)=>[k,!!(bits&(1<<i))]));const g=c.solveVsatCircuit(x);const power12=x.source&&x.dc1&&x.dc2&&x.mcb2&&x.converter;for(const [p,n,v] of supplyPairs){const enabled=v===48?g.coil:v===12?power12:power12&&x.stepdown;assert.equal(g.measure(p,n),enabled?v:0);assert.equal(g.measure(n,p),enabled?-v:0);}assert.equal(g.measure('D12_P','BUS_N'),null);assert.equal(g.measure('D5_P','D12_N'),null);}
+console.log('PASS: 1024 control-supply combinations, reversed probes, coil drive, switch and RPi feeds.');
