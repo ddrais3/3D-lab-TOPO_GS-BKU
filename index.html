@@ -12042,12 +12042,21 @@ return { group: spduGroup,
         function pickCable(event){
           const rect=renderer.domElement.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
           const ndc=new THREE.Vector2(x/rect.width*2-1,-y/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(ndc,camera);
-          let closest=null,best=18;
-          for(const mesh of cableMeshes){if(!mesh.visible||!mesh.parent?.visible)continue;
-            const path=mesh.geometry.parameters.path,steps=24;
+          scene.updateMatrixWorld(true);
+          const visible=mesh=>{for(let p=mesh;p;p=p.parent)if(!p.visible)return false;return true;};
+          // An actual ray hit wins over nearby cables projected behind it.
+          const direct=caster.intersectObjects(cableMeshes,false).find(hit=>visible(hit.object));
+          if(direct)return {mesh:direct.object,position:direct.point.clone()};
+          let closest=null,bestDepth=Infinity,bestPixel=Infinity;
+          for(const mesh of cableMeshes){if(!visible(mesh))continue;
+            const path=mesh.geometry.parameters.path,steps=64;
             for(let i=0;i<=steps;i++){const world=mesh.localToWorld(path.getPoint(i/steps)),screen=world.clone().project(camera);if(screen.z<0||screen.z>1)continue;
               const px=(screen.x+1)*rect.width/2,py=(1-screen.y)*rect.height/2,d=Math.hypot(px-x,py-y);
-              if(d<best){best=d;closest={mesh,position:world.clone()};}
+              if(d>12)continue;
+              const depth=world.distanceTo(camera.position);
+              if(depth<bestDepth-0.08||(Math.abs(depth-bestDepth)<=0.08&&d<bestPixel)){
+                bestDepth=depth;bestPixel=d;closest={mesh,position:world.clone()};
+              }
             }
           }
           return closest;
