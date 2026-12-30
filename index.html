@@ -12010,12 +12010,21 @@ return { group: spduGroup,
         return {measure,potential,coil,continuity};
       }
 
+      // Nominal VSAT loads are temporary training assumptions, not measured site data.
+      const CLAMP_LOADS=Object.freeze({MODEM:{label:'Modem Hughes',amps:1.2},ROUTER:{label:'Router MikroTik',amps:0.3},FAN:{label:'Fan 48V',amps:0.2}});
+      function clampDcReading(id,circuit){
+        const match=/^PWR-(HUGHES|RTR-VSAT-LEAD|FAN-VSAT)-(POS0|NEG48)$/.exec(id||'');
+        const branch=match&&({HUGHES:'MODEM','RTR-VSAT-LEAD':'ROUTER','FAN-VSAT':'FAN'})[match[1]];
+        if(!branch)return null;
+        const load=CLAMP_LOADS[branch];
+        return {label:load.label,amps:circuit.measure(branch+'_P',branch+'_N')===50?load.amps:0};
+      }
       const meterUI=(()=>{
         const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
-        panel.innerHTML=`<header><h2>Alat Ukur · DC</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-readout"><small>ALAT UKUR · SIMULASI</small><strong id="meter-display">—</strong><span id="meter-dial">V DC</span></div><div class="meter-modes" role="group" aria-label="Pilih mode alat ukur"><button type="button" data-mode="VDC" class="active">Tegangan DC</button><button type="button" data-mode="ADC">Arus DC</button><button type="button" data-mode="CONT">Continuity</button><button type="button" data-mode="OHM">Resistansi</button></div><label>Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur untuk menempel probe.</p></div>`;
-        const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
+        panel.innerHTML=`<header><h2>Alat Ukur · DC</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-readout"><small>ALAT UKUR · SIMULASI</small><strong id="meter-display">—</strong><span id="meter-dial">V DC</span></div><div class="meter-modes" role="group" aria-label="Pilih mode alat ukur"><button type="button" data-mode="VDC" class="active">Tegangan DC</button><button type="button" data-mode="ADC">Arus DC</button><button type="button" data-mode="CONT">Continuity</button><button type="button" data-mode="OHM">Resistansi</button></div><label id="meter-probe-label">Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur untuk menempel probe.</p></div>`;
+        const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="clamp">Jepit kabel</button><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
         document.body.append(panel,menu);const q=id=>panel.querySelector('#meter-'+id),toggle=document.getElementById('btn-meter-ui');
-        const probes={black:null,red:null};let candidate=null;
+        const probes={black:null,red:null};let candidate=null,clampedCable=null;
         const probeVisuals=new THREE.Group();scene.add(probeVisuals);
         const metal=new THREE.MeshStandardMaterial({color:0xbcc6cc,metalness:0.85,roughness:0.2});
         const probeStyles={black:new THREE.MeshStandardMaterial({color:0x20252b,roughness:0.5}),red:new THREE.MeshStandardMaterial({color:0xd82e2e,roughness:0.5})};
@@ -12063,6 +12072,13 @@ return { group: spduGroup,
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
         let meterMode='VDC';
         function meterReading(){
+          if(meterMode==='ADC'){
+            if(!clampedCable)return {value:'— A',hint:'Klik kanan satu kabel DC modem, router, atau fan, lalu pilih Jepit kabel.'};
+            const settings=learningLab.electricalSettings();
+            const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});
+            const result=clampDcReading(clampedCable.id,circuit);
+            return result?{value:result.amps.toFixed(1).replace('.',',')+' A',hint:result.label+' · arus nominal asumsi latihan pada kabel tunggal; 0 A jika jalur daya terputus.'}:{value:'— A',hint:'Kabel ini belum memiliki asumsi arus beban.'};
+          }
           if(!probes.black||!probes.red)return {value:'—',hint:'Tempel probe hitam dan merah pada dua titik ukur.'};
           const nodeOf=point=>point.node||METER_NODE_BY_ID[point.id];
           const red=nodeOf(probes.red),black=nodeOf(probes.black);
@@ -12074,7 +12090,6 @@ return { group: spduGroup,
             const reading=circuit.measure(red,black);
             return reading===null?{value:'—',hint:'Titik mengambang atau tidak memiliki referensi bersama.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'Pembacaan merah − hitam. Baterai acuan 50 V; output converter mati 0 V.'};
           }
-          if(meterMode==='ADC')return {value:'— A',hint:'Arus DC perlu nilai beban atau sensor arus. Model saat ini belum memuatnya; probe tegangan tidak mengukur arus seri.'};
           const sourceOn=input.source&&input.dc1&&input.dc2;
           const safe=!sourceOn&&!circuit.coil;
           if(!safe)return {value:'—',hint:'Matikan sumber baterai dan pemicu koil sebelum uji continuity atau resistansi.'};
@@ -12082,15 +12097,15 @@ return { group: spduGroup,
           if(meterMode==='CONT')return {value:connected?'TERSAMBUNG':'TERBUKA',hint:connected?'Kedua titik tersambung langsung dalam model.':'Tidak ada jalur langsung yang dimodelkan antara kedua titik.'};
           return {value:connected?'0 Ω':'OL',hint:connected?'Jalur ideal dalam model: 0 Ω.':'Terbuka atau nilai resistansi komponen belum dimodelkan.'};
         }
-        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V DC',ADC:'A DC',CONT:'BEEP',OHM:'Ω'})[meterMode];panel.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===meterMode));const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
+        function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V DC',ADC:'A DC',CONT:'BEEP',OHM:'Ω'})[meterMode];panel.querySelector('.probe-row').hidden=meterMode==='ADC';panel.querySelector('#meter-probe-label').textContent=meterMode==='ADC'?'Kabel dijepit':'Titik probe';if(meterMode==='ADC'){panel.querySelector('.probe-row').hidden=false;q('black').textContent=clampedCable?.label||'Belum ada kabel';q('red').textContent='Rahang menjepit satu kabel';}else{q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';}panel.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===meterMode));const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
         toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{meterMode=button.dataset.mode;refresh();});
-        menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;syncProbeVisuals();refresh();});
+        menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clamp'){clampedCable=candidate;}else if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;syncProbeVisuals();refresh();});
         renderer.domElement.addEventListener('contextmenu',event=>{
           if(panel.hidden)return;event.preventDefault();menu.hidden=true;
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
           const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
-          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;if(!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,node:METER_NODE_BY_ID[meta.id],label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=candidate.label;menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
+          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;const cable=hit.object.geometry?.parameters?.path&&clampDcReading(meta?.id,{measure:()=>50});if(meterMode==='ADC'&&!cable)return;if(meterMode!=='ADC'&&!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,node:METER_NODE_BY_ID[meta.id],label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=cable?cable.label:candidate.label;menu.querySelectorAll('[data-probe]').forEach(b=>b.hidden=meterMode==='ADC'?(b.dataset.probe!=='clamp'):(b.dataset.probe==='clamp'));menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
         });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){syncProbeVisuals();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
       })();
 
