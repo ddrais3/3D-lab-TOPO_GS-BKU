@@ -12037,7 +12037,27 @@ return { group: spduGroup,
         const clampNeck=new THREE.Mesh(new THREE.BoxGeometry(0.025,0.024,0.016),clampDark);clampNeck.position.y=-0.033;clampVisual.add(clampNeck);
         const clampHandle=new THREE.Mesh(new THREE.BoxGeometry(0.044,0.075,0.019),clampDark);clampHandle.position.y=-0.077;clampVisual.add(clampHandle);
         const clampScreen=new THREE.Mesh(new THREE.BoxGeometry(0.031,0.019,0.021),new THREE.MeshStandardMaterial({color:0xb8d2cc}));clampScreen.position.set(0,-0.06,0.002);clampVisual.add(clampScreen);
-        function syncClampVisual(){clampVisual.visible=!panel.hidden&&meterMode==='ADC'&&!!clampedCable?.position;if(clampVisual.visible){clampVisual.position.copy(clampedCable.position);clampVisual.quaternion.copy(camera.quaternion);}}
+        function syncClampVisual(){
+          clampVisual.visible=!panel.hidden&&meterMode==='ADC'&&!!clampedCable?.mesh;
+          if(!clampVisual.visible)return;
+          const mesh=clampedCable.mesh,path=mesh.geometry.parameters.path,t=clampedCable.t;
+          mesh.updateWorldMatrix(true,false);
+          const center=mesh.localToWorld(path.getPoint(t));
+          const tangent=path.getTangent(t).transformDirection(mesh.matrixWorld).normalize();
+          // The jaw plane is perpendicular to the conductor; its center is on the centerline.
+          clampVisual.position.copy(center);
+          clampVisual.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),tangent);
+          const scale=mesh.getWorldScale(new THREE.Vector3());
+          const radius=(mesh.geometry.parameters.radius||0.001)*Math.max(Math.abs(scale.x),Math.abs(scale.y),Math.abs(scale.z));
+          clampVisual.scale.setScalar(Math.max(0.4,Math.min(1.4,(radius+0.006)/0.021)));
+        }
+        function cableAnchor(mesh,point){
+          const path=mesh.geometry.parameters.path;let best=Infinity,t=0;
+          for(let i=0;i<=256;i++){const u=i/256,d=mesh.localToWorld(path.getPoint(u)).distanceToSquared(point);if(d<best){best=d;t=u;}}
+          let lo=Math.max(0,t-1/256),hi=Math.min(1,t+1/256);
+          for(let i=0;i<16;i++){const a=lo+(hi-lo)/3,b=hi-(hi-lo)/3;const da=mesh.localToWorld(path.getPoint(a)).distanceToSquared(point),db=mesh.localToWorld(path.getPoint(b)).distanceToSquared(point);if(da<db)hi=b;else lo=a;}
+          t=(lo+hi)/2;return {mesh,t,position:mesh.localToWorld(path.getPoint(t))};
+        }
         const cableMeshes=[];scene.traverse(obj=>{if(obj.isMesh&&obj.geometry?.parameters?.path&&!obj.geometry.parameters.closed)cableMeshes.push(obj);});
         function pickCable(event){
           const rect=renderer.domElement.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
@@ -12046,7 +12066,7 @@ return { group: spduGroup,
           const visible=mesh=>{for(let p=mesh;p;p=p.parent)if(!p.visible)return false;return true;};
           // An actual ray hit wins over nearby cables projected behind it.
           const direct=caster.intersectObjects(cableMeshes,false).find(hit=>visible(hit.object));
-          if(direct)return {mesh:direct.object,position:direct.point.clone()};
+          if(direct)return cableAnchor(direct.object,direct.point);
           let closest=null,bestDepth=Infinity,bestPixel=Infinity;
           for(const mesh of cableMeshes){if(!visible(mesh))continue;
             const path=mesh.geometry.parameters.path,steps=64;
@@ -12059,7 +12079,7 @@ return { group: spduGroup,
               }
             }
           }
-          return closest;
+          return closest?cableAnchor(closest.mesh,closest.position):null;
         }
         const probeVisuals=new THREE.Group();scene.add(probeVisuals);
         const metal=new THREE.MeshStandardMaterial({color:0xbcc6cc,metalness:0.85,roughness:0.2});
@@ -12143,7 +12163,7 @@ return { group: spduGroup,
           if(meterMode==='ADC'){
             const picked=pickCable(event);if(!picked)return;
             const meta=picked.mesh.userData.inspectMeta||{};
-            candidate={id:meta.id||picked.mesh.name||'KABEL-TANPA-ID',label:meta.title||picked.mesh.userData.learningLabel||picked.mesh.name||'Kabel model',position:picked.position};
+            candidate={id:meta.id||picked.mesh.name||'KABEL-TANPA-ID',label:meta.title||picked.mesh.userData.learningLabel||picked.mesh.name||'Kabel model',position:picked.position,mesh:picked.mesh,t:picked.t};
             menu.querySelector('#meter-point-name').textContent=candidate.label;
             menu.querySelectorAll('[data-probe]').forEach(b=>b.hidden=b.dataset.probe!=='clamp');
             menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;return;
