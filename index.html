@@ -12014,6 +12014,8 @@ return { group: spduGroup,
       const CLAMP_LOADS=Object.freeze({MODEM:{label:'Modem Hughes',amps:1.2},ROUTER:{label:'Router MikroTik',amps:0.3},FAN:{label:'Fan 48V',amps:0.2}});
       function clampDcReading(id,circuit){
         const match=/^PWR-(HUGHES|RTR-VSAT-LEAD|FAN-VSAT)-(POS0|NEG48)$/.exec(id||'');
+        const feed=/^PWR-(?:VSAT-FEED-[01]|MCB-SPDU-[12])$/.test(id||'');
+        if(feed)return {label:'Jalur utama VSAT',amps:circuit.measure('VSAT_P','VSAT_N')===50?1.7:0};
         const branch=match&&({HUGHES:'MODEM','RTR-VSAT-LEAD':'ROUTER','FAN-VSAT':'FAN'})[match[1]];
         if(!branch)return null;
         const load=CLAMP_LOADS[branch];
@@ -12073,7 +12075,7 @@ return { group: spduGroup,
         let meterMode='VDC';
         function meterReading(){
           if(meterMode==='ADC'){
-            if(!clampedCable)return {value:'— A',hint:'Klik kanan satu kabel DC modem, router, atau fan, lalu pilih Jepit kabel.'};
+            if(!clampedCable)return {value:'— A',hint:'Klik kanan satu kabel DC VSAT (keluaran box MCB, modem, router, atau fan), lalu pilih Jepit kabel.'};
             const settings=learningLab.electricalSettings();
             const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});
             const result=clampDcReading(clampedCable.id,circuit);
@@ -12098,14 +12100,14 @@ return { group: spduGroup,
           return {value:connected?'0 Ω':'OL',hint:connected?'Jalur ideal dalam model: 0 Ω.':'Terbuka atau nilai resistansi komponen belum dimodelkan.'};
         }
         function refresh(){q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V DC',ADC:'A DC',CONT:'BEEP',OHM:'Ω'})[meterMode];panel.querySelector('.probe-row').hidden=meterMode==='ADC';panel.querySelector('#meter-probe-label').textContent=meterMode==='ADC'?'Kabel dijepit':'Titik probe';if(meterMode==='ADC'){panel.querySelector('.probe-row').hidden=false;q('black').textContent=clampedCable?.label||'Belum ada kabel';q('red').textContent='Rahang menjepit satu kabel';}else{q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';}panel.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===meterMode));const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
-        function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible;probeVisuals.visible=visible;menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
-        toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{meterMode=button.dataset.mode;refresh();});
+        function show(visible){panel.hidden=!visible;mcbMarkers.visible=visible&&meterMode!=='ADC';probeVisuals.visible=visible&&meterMode!=='ADC';menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
+        toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{meterMode=button.dataset.mode;mcbMarkers.visible=meterMode!=='ADC';probeVisuals.visible=meterMode!=='ADC';refresh();});
         menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clamp'){clampedCable=candidate;}else if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;syncProbeVisuals();refresh();});
         renderer.domElement.addEventListener('contextmenu',event=>{
           if(panel.hidden)return;event.preventDefault();menu.hidden=true;
           const rect=renderer.domElement.getBoundingClientRect(),p=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),caster=new THREE.Raycaster();caster.setFromCamera(p,camera);
-          const marker=caster.intersectObjects(mcbMarkers.children,false)[0];const hit=marker||caster.intersectObjects(inspectableObjects,false)[0];if(!hit)return;
-          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;const cable=hit.object.geometry?.parameters?.path&&clampDcReading(meta?.id,{measure:()=>50});if(meterMode==='ADC'&&!cable)return;if(meterMode!=='ADC'&&!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,node:METER_NODE_BY_ID[meta.id],label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=cable?cable.label:candidate.label;menu.querySelectorAll('[data-probe]').forEach(b=>b.hidden=meterMode==='ADC'?(b.dataset.probe!=='clamp'):(b.dataset.probe==='clamp'));menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
+          const marker=meterMode==='ADC'?null:caster.intersectObjects(mcbMarkers.children,false)[0];const hits=caster.intersectObjects(inspectableObjects,false);const hit=marker||(meterMode==='ADC'?hits.find(h=>h.object.geometry?.parameters?.path&&clampDcReading(h.object.userData.inspectMeta?.id,{measure:()=>50})):hits[0]);if(!hit)return;
+          const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;const cable=meterMode==='ADC'&&hit.object.geometry?.parameters?.path&&clampDcReading(meta?.id,{measure:()=>50});if(meterMode==='ADC'&&!cable)return;if(meterMode!=='ADC'&&!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,node:METER_NODE_BY_ID[meta.id],label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=cable?cable.label:candidate.label;menu.querySelectorAll('[data-probe]').forEach(b=>b.hidden=meterMode==='ADC'?(b.dataset.probe!=='clamp'):(b.dataset.probe==='clamp'));menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
         });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,update:()=>{if(!panel.hidden){syncProbeVisuals();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
       })();
 
