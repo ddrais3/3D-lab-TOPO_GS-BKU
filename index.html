@@ -8490,6 +8490,7 @@ return { group: spduGroup,
           tpBadge.position.set(0, 0.015, -0.001);
 
           tpGroup.add(tpBlkRing, tpBlkHole, tpRedRing, tpRedHole, tpBadge);
+          tpBlkHole.userData.pvTestNode=(tp.isGroup1?'TP1':'TP2')+'_N';tpRedHole.userData.pvTestNode=(tp.isGroup1?'TP1':'TP2')+'_P';
           registerInspectable(tpGroup, {
             id: tp.id,
             sheet: 'SHEETS 24–25 / 40 • TEST POINT TEGANGAN PV',
@@ -8498,7 +8499,7 @@ return { group: spduGroup,
             actionFn: () => {
               const startIdx = tp.isGroup1 ? 0 : 6;
               const activeStrings = [0, 1, 2].filter(s => !pvduFuseHolders[startIdx + s].isOpen && !pvduFuseHolders[startIdx + 3 + s].isOpen).length;
-              const vReading = activeStrings > 0 ? (tp.isGroup1 ? '90.4 VDC' : '90.2 VDC') : '0.0 VDC (Semua Fuse Terbuka)';
+              const vReading = meterUI.pvState().tpVoltage[tp.isGroup1?0:1].toFixed(1)+' VDC';
               showToast(`Pengukuran ${tp.label}: ${vReading} (${activeStrings}/3 String Paralel Aktif)`);
             }
           });
@@ -12024,16 +12025,15 @@ return { group: spduGroup,
         const load=CLAMP_LOADS[branch];
         return {label:load.label,amps:circuit.measure(branch+'_P',branch+'_N')===50?load.amps:0};
       }
-      function pvCurrentState(strings,mcbs,fuses,sccOn,sccLimits,cellAmps=2){
-        const stringCurrent=Array.from({length:6},(_,i)=>{
-          const group=i<3?0:1,slot=i%3;
-          const positiveFuse=group===0?slot:6+slot;
-          const negativeFuse=group===0?3+slot:9+slot;
-          return strings[i]!==false&&fuses[positiveFuse]===false&&fuses[negativeFuse]===false?cellAmps:0;
-        });
-        const groupCurrent=[0,1].map(g=>stringCurrent.slice(g*3,g*3+3).reduce((a,b)=>a+b,0));
-        const sccCurrent=groupCurrent.map((amps,g)=>sccOn[g]&&mcbs[g*2]&&mcbs[g*2+1]?Math.min(amps,Math.max(0,Number(sccLimits[g])||0)):0);
-        return {stringCurrent,groupCurrent,sccCurrent};
+      function pvCurrentState(strings,mcbs,fuses,sccOn,sccLimits,cellAmps=8.86){
+        const connected=Array.from({length:6},(_,i)=>{const g=i<3?0:1,k=i%3;return strings[i]!==false&&fuses[g*6+k]===false&&fuses[g*6+k+3]===false;});
+        const counts=[0,1].map(g=>connected.slice(g*3,g*3+3).filter(Boolean).length);
+        // STC: 3 series panels, Vmp 37.3V, Voc 46.2V. SCC efficiency is a training assumption.
+        const sccCurrent=counts.map((n,g)=>sccOn[g]&&mcbs[g*2]&&mcbs[g*2+1]?Math.min(60,Math.max(0,Number(sccLimits[g])||0),n*111.9*cellAmps*0.95/50):0);
+        const groupCurrent=sccCurrent.map(a=>a*50/(111.9*0.95));
+        const stringCurrent=connected.map((yes,i)=>yes?groupCurrent[i<3?0:1]/counts[i<3?0:1]:0);
+        const tpVoltage=counts.map((n,g)=>n===0?0:sccCurrent[g]>0?111.9:138.6);
+        return {stringCurrent,groupCurrent,sccCurrent,tpVoltage,counts};
       }
       function powerCableCurrent(id,label,input,sccAmps=[0,0],sccOn=[true,true],pvState=null){
         const bus=input.source&&input.dc1&&input.dc2;
@@ -12054,9 +12054,9 @@ return { group: spduGroup,
           const f=/^PWR-FUS-(\d+)$/.exec(id);
           if(f){const n=Number(f[1])-1,g=Math.floor(n/3),string=(g<2?0:3)+(n%3);return result(pvState.stringCurrent[string]||0,'Fuse PV '+f[1]);}
           const m=/^PWR-MCB-PV([12])([PN])$/.exec(id);
-          if(m)return result(pvState.sccCurrent[Number(m[1])-1], 'MCB 63A PV '+m[1]);
+          if(m)return result(pvState.groupCurrent[Number(m[1])-1], 'MCB 63A PV '+m[1]);
           if(id==='PWR-CBL-TB2-FUS')return result(pvState.stringCurrent.reduce((a,b)=>a+b,0),'Total kabel TB2 ke fuse; pilih kabel tunggal untuk nilai per string');
-          if(id==='PWR-CBL-TB-MCB63')return result(pvState.sccCurrent[0]+pvState.sccCurrent[1],'Total keluaran PVDU ke SCC');
+          if(id==='PWR-CBL-TB-MCB63')return result(pvState.groupCurrent[0]+pvState.groupCurrent[1],'Total keluaran PVDU ke SCC');
         }
         const original=clampDcReading(id,solveVsatCircuit(input));if(original)return original;
         if(/PWR-MCB-SPDU-[34]|PWR-BTS-FEED/.test(id))return result(bts,'Cabang BTS · asumsi 2 A');
@@ -12077,7 +12077,7 @@ return { group: spduGroup,
       }
       const meterUI=(()=>{
         const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
-        panel.innerHTML=`<header><h2>Alat Ukur · DC</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-readout"><small>ALAT UKUR · SIMULASI</small><strong id="meter-display">—</strong><span id="meter-dial">V DC</span></div><div class="meter-modes" role="group" aria-label="Pilih mode alat ukur"><button type="button" data-mode="VDC" class="active">Tegangan DC</button><button type="button" data-mode="ADC">Arus DC</button><button type="button" data-mode="CONT">Continuity</button><button type="button" data-mode="OHM">Resistansi</button></div><details id="meter-current-settings"><summary>Batas arus pengisian SCC</summary><label>SCC 1 (A)<input id="meter-scc1" type="number" min="0" max="60" step="0.1" value="0"></label><label>SCC 2 (A)<input id="meter-scc2" type="number" min="0" max="60" step="0.1" value="0"></label><small>Tiap string PV diasumsikan 2 A. Fuse kedua kutub dan MCB 63A kedua kutub harus ON. Nilai SCC membatasi arus dari string; 0 = tanpa pengisian.</small></details><label id="meter-probe-label">Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur untuk menempel probe.</p></div>`;
+        panel.innerHTML=`<header><h2>Alat Ukur · DC</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-readout"><small>ALAT UKUR · SIMULASI</small><strong id="meter-display">—</strong><span id="meter-dial">V DC</span></div><div class="meter-modes" role="group" aria-label="Pilih mode alat ukur"><button type="button" data-mode="VDC" class="active">Tegangan DC</button><button type="button" data-mode="ADC">Arus DC</button><button type="button" data-mode="CONT">Continuity</button><button type="button" data-mode="OHM">Resistansi</button></div><details id="meter-current-settings"><summary>Batas arus pengisian SCC</summary><label>SCC 1 (A)<input id="meter-scc1" type="number" min="0" max="60" step="0.1" value="0"></label><label>SCC 2 (A)<input id="meter-scc2" type="number" min="0" max="60" step="0.1" value="0"></label><small>STC: 3 panel seri/string; Vmp 111,9 V; Voc 138,6 V; Imp 8,86 A. Batas SCC adalah arus keluaran ke bus 50 V. Efisiensi simulasi 95%; 0 = tanpa pengisian.</small></details><label id="meter-probe-label">Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur untuk menempel probe.</p></div>`;
         const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="clamp">Jepit kabel</button><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
         document.body.append(panel,menu);const q=id=>panel.querySelector('#meter-'+id),toggle=document.getElementById('btn-meter-ui');
         const probes={black:null,red:null};let candidate=null,clampedCable=null;
@@ -12164,6 +12164,7 @@ return { group: spduGroup,
           marker.renderOrder=1001;marker.userData.meterPoint={id:id+'-'+side,node:METER_NODE_BY_ID[id+'-'+side],label:title+' · terminal '+side};mcbMarkers.add(marker);
         }});
         function addTerminalPoint(node,label,position){const marker=new THREE.Mesh(new THREE.SphereGeometry(0.006,10,8),new THREE.MeshBasicMaterial({color:0x22d3a5,depthTest:false}));marker.position.copy(position);marker.renderOrder=1001;marker.userData.meterPoint={id:'NODE-'+node,node,label};mcbMarkers.add(marker);}
+        const pvPoints=[];scene.traverse(o=>{if(o.userData.pvTestNode)pvPoints.push({node:o.userData.pvTestNode,position:o.getWorldPosition(new THREE.Vector3())});});pvPoints.forEach(p=>addTerminalPoint(p.node,p.node.replace('_P',' (+)').replace('_N',' (−)'),p.position));
         mountedSPDU.measurementAnchors().forEach(p=>addTerminalPoint(p.node,p.label,p.position));
         scene.traverse(o=>{const match=/^BPNC-TB1-BAT-(24|1)$/.exec(o.name||'');if(!match||!o.geometry?.parameters?.path)return;const pol=match[1]==='24'?'P':'N';addTerminalPoint('TB1_'+pol,'TB1 BPNC '+(pol==='P'?'(+)':'(−)'),o.localToWorld(o.geometry.parameters.path.getPoint(0)));addTerminalPoint('BAT_'+pol,'Ujung bank baterai '+(pol==='P'?'(+)':'(−)'),o.localToWorld(o.geometry.parameters.path.getPoint(1)));});
 
@@ -12179,12 +12180,13 @@ return { group: spduGroup,
         ];
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
         let meterMode='VDC';
+        function currentPvState(){const settings=learningLab.electricalSettings();const battery=settings.source&&bpncState.mcb125LeftOn&&bpncState.mcb125RightOn;return pvCurrentState(Array(6).fill(true),['pv1Pos','pv1Neg','pv2Pos','pv2Neg'].map(k=>pvduMcbState[k]),pvduFuseHolders.map(f=>f.isOpen),mountedSPDU.getSccMcbStates(),battery?[q('scc1').value,q('scc2').value]:[0,0]);}
         function meterReading(){
           if(meterMode==='ADC'){
             if(!clampedCable)return {value:'— A',hint:'Klik kanan dekat satu kabel, lalu pilih Jepit kabel. Kabel tanpa data arus tetap bisa dijepit.'};
             const settings=learningLab.electricalSettings();
             const circuit=solveVsatCircuit({...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()});
-            const pvState=pvCurrentState(Array(6).fill(true),['pv1Pos','pv1Neg','pv2Pos','pv2Neg'].map(k=>pvduMcbState[k]),pvduFuseHolders.map(f=>f.isOpen),mountedSPDU.getSccMcbStates(),[q('scc1').value,q('scc2').value]);
+            const pvState=currentPvState();
             const result=powerCableCurrent(clampedCable.id,clampedCable.label,{...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()},[q('scc1').value,q('scc2').value],mountedSPDU.getSccMcbStates(),pvState);
             return result?{value:result.amps.toFixed(1).replace('.',',')+' A',hint:result.label+' · nilai asumsi latihan, belum data lapangan.'}:{value:'— A',hint:'Kabel sudah dijepit, tetapi arus cabang ini belum dipetakan.'};
           }
@@ -12192,6 +12194,12 @@ return { group: spduGroup,
           const nodeOf=point=>point.node||METER_NODE_BY_ID[point.id];
           const red=nodeOf(probes.red),black=nodeOf(probes.black);
           if(!red||!black)return {value:'—',hint:'Titik ini belum dipetakan pada rangkaian DC.'};
+          if(/^TP[12]_/.test(red)||/^TP[12]_/.test(black)){
+            if(meterMode!=='VDC')return {value:'—',hint:'TP PV saat ini mendukung tegangan DC.'};
+            if(red.slice(0,3)!==black.slice(0,3))return {value:'—',hint:'Pasang kedua probe pada pasangan +/− TP yang sama.'};
+            const v=currentPvState().tpVoltage[Number(red[2])-1],reading=(red.endsWith('_P')?v:0)-(black.endsWith('_P')?v:0);
+            return {value:reading.toFixed(1).replace('.',',')+' V',hint:'PV STC: 111,9 V saat mengambil daya; 138,6 V tanpa beban. Semua string terputus: 0 V asumsi simulasi.'};
+          }
           const settings=learningLab.electricalSettings();
           const input={...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()};
           const circuit=solveVsatCircuit(input);
@@ -12223,7 +12231,7 @@ return { group: spduGroup,
           }
           const marker=meterMode==='ADC'?null:caster.intersectObjects(mcbMarkers.children,false)[0];const hits=caster.intersectObjects(inspectableObjects,false);const hit=marker||(meterMode==='ADC'?hits.find(h=>h.object.geometry?.parameters?.path&&clampDcReading(h.object.userData.inspectMeta?.id,{measure:()=>50})):hits[0]);if(!hit)return;
           const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;const cable=meterMode==='ADC'&&hit.object.geometry?.parameters?.path&&clampDcReading(meta?.id,{measure:()=>50});if(meterMode==='ADC'&&!cable)return;if(meterMode!=='ADC'&&!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,node:METER_NODE_BY_ID[meta.id],label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=cable?cable.label:candidate.label;menu.querySelectorAll('[data-probe]').forEach(b=>b.hidden=meterMode==='ADC'?(b.dataset.probe!=='clamp'):(b.dataset.probe==='clamp'));menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
-        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,isClampMode:()=>!panel.hidden&&meterMode==='ADC',update:()=>{if(!panel.hidden){syncProbeVisuals();syncClampVisual();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
+        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,pvState:currentPvState,isClampMode:()=>!panel.hidden&&meterMode==='ADC',update:()=>{if(!panel.hidden){syncProbeVisuals();syncClampVisual();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
       })();
 
       const learningLab=(()=>{
