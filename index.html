@@ -12027,15 +12027,19 @@ return { group: spduGroup,
         const load=CLAMP_LOADS[branch];
         return {label:load.label,amps:circuit.measure(branch+'_P',branch+'_N')===50?load.amps:0};
       }
-      function pvCurrentState(strings,mcbs,fuses,sccOn,sccLimits,cellAmps=8.86){
+      function pvCurrentState(strings,mcbs,fuses,sccOn,sccLimits,irradiance=100,batteryVolts=50){
+        const sun=Math.max(0,Math.min(1,(Number(irradiance)||0)/100));
         const connected=Array.from({length:6},(_,i)=>{const g=i<3?0:1,k=i%3;return strings[i]!==false&&fuses[g*6+k]===false&&fuses[g*6+k+3]===false;});
         const counts=[0,1].map(g=>connected.slice(g*3,g*3+3).filter(Boolean).length);
-        // STC: 3 series panels, Vmp 37.3V, Voc 46.2V. SCC efficiency is a training assumption.
-        const sccCurrent=counts.map((n,g)=>sccOn[g]&&mcbs[g*2]&&mcbs[g*2+1]?Math.min(60,Math.max(0,Number(sccLimits[g])||0),n*111.9*cellAmps*0.95/50):0);
-        const groupCurrent=sccCurrent.map(a=>a*50/(111.9*0.95));
+        // STC panel: 37.3 Vmp, 46.2 Voc, 8.86 Imp. Three series panels/string.
+        const vmp=111.9,voc=138.6,efficiency=0.95,chargeVoltage=Math.max(1,Number(batteryVolts)||50);
+        const mpptPower=counts.map(n=>n*vmp*8.86*sun);
+        const sccCurrent=mpptPower.map((watts,g)=>sccOn[g]&&mcbs[g*2]&&mcbs[g*2+1]?
+          Math.min(60,Math.max(0,Number(sccLimits[g])||0),watts*efficiency/chargeVoltage):0);
+        const groupCurrent=sccCurrent.map(a=>a*chargeVoltage/(vmp*efficiency));
         const stringCurrent=connected.map((yes,i)=>yes?groupCurrent[i<3?0:1]/counts[i<3?0:1]:0);
-        const tpVoltage=counts.map((n,g)=>n===0?0:sccCurrent[g]>0?111.9:138.6);
-        return {stringCurrent,groupCurrent,sccCurrent,tpVoltage,counts};
+        const tpVoltage=counts.map((n,g)=>n===0||sun===0?0:sccCurrent[g]>0?vmp:voc);
+        return {stringCurrent,groupCurrent,sccCurrent,tpVoltage,counts,mpptPower,chargeVoltage,irradiance:sun*100};
       }
       function powerCableCurrent(id,label,input,sccAmps=[0,0],sccOn=[true,true],pvState=null){
         const bus=input.source&&input.dc1&&input.dc2;
@@ -12090,7 +12094,7 @@ return { group: spduGroup,
       }
       const meterUI=(()=>{
         const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
-        panel.innerHTML=`<header><h2>Alat Ukur · DC</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-readout"><small>ALAT UKUR · SIMULASI</small><strong id="meter-display">—</strong><span id="meter-dial">V DC</span></div><div class="meter-modes" role="group" aria-label="Pilih mode alat ukur"><button type="button" data-mode="VDC" class="active">Tegangan DC</button><button type="button" data-mode="ADC">Arus DC</button><button type="button" data-mode="CONT">Continuity</button><button type="button" data-mode="OHM">Resistansi</button></div><details id="meter-current-settings"><summary>Batas arus pengisian SCC</summary><label>SCC 1 (A)<input id="meter-scc1" type="number" min="0" max="60" step="0.1" value="0"></label><label>SCC 2 (A)<input id="meter-scc2" type="number" min="0" max="60" step="0.1" value="0"></label><small>STC: 3 panel seri/string; Vmp 111,9 V; Voc 138,6 V; Imp 8,86 A. Batas SCC adalah arus keluaran ke bus 50 V. Efisiensi simulasi 95%; 0 = tanpa pengisian.</small></details><label id="meter-probe-label">Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur untuk menempel probe.</p></div>`;
+        panel.innerHTML=`<header><h2>Alat Ukur · DC</h2><button id="meter-close" type="button">Tutup</button></header><div class="meter-inner"><div class="meter-readout"><small>ALAT UKUR · SIMULASI</small><strong id="meter-display">—</strong><span id="meter-dial">V DC</span></div><div class="meter-modes" role="group" aria-label="Pilih mode alat ukur"><button type="button" data-mode="VDC" class="active">Tegangan DC</button><button type="button" data-mode="ADC">Arus DC</button><button type="button" data-mode="CONT">Continuity</button><button type="button" data-mode="OHM">Resistansi</button></div><details id="meter-current-settings"><summary>Simulasi MPPT & pengisian</summary><label>Intensitas matahari (%)<input id="meter-sun" type="range" min="0" max="100" value="100"><output id="meter-sun-value">100%</output></label><label>SCC 1 (A)<input id="meter-scc1" type="number" min="0" max="60" step="0.1" value="60"></label><label>SCC 2 (A)<input id="meter-scc2" type="number" min="0" max="60" step="0.1" value="60"></label><small>STC: 3 panel seri/string; Vmp 111,9 V; Voc 138,6 V; Imp 8,86 A. MPPT mengubah daya PV menjadi arus di bus baterai 50 V (efisiensi asumsi 95%). Batas SCC maksimal 60 A; nilai 0 menghentikan pengisian.</small></details><label id="meter-probe-label">Titik probe</label><div class="probe-row"><div class="probe-black"><strong>● Hitam · COM</strong><small id="meter-black">Belum ditempel</small></div><div class="probe-red"><strong>● Merah · V Ω</strong><small id="meter-red">Belum ditempel</small></div></div><p id="meter-hint">Klik kanan titik ukur untuk menempel probe.</p></div>`;
         const menu=document.createElement('div');menu.id='meter-point-menu';menu.hidden=true;menu.innerHTML='<small id="meter-point-name"></small><button data-probe="clamp">Jepit kabel</button><button data-probe="black">Tempel probe hitam</button><button data-probe="red">Tempel probe merah</button><button data-probe="clear">Lepas probe dari titik ini</button>';
         document.body.append(panel,menu);const q=id=>panel.querySelector('#meter-'+id),toggle=document.getElementById('btn-meter-ui');
         const probes={black:null,red:null};let candidate=null,clampedCable=null;
@@ -12193,7 +12197,7 @@ return { group: spduGroup,
         ];
         function labelFor(meta){if(!meta)return null;const found=points.find(([re])=>re.test(meta.id||''));return found?(meta.title||found[1]):null;}
         let meterMode='VDC';
-        function currentPvState(){const settings=learningLab.electricalSettings();const battery=settings.source&&bpncState.mcb125LeftOn&&bpncState.mcb125RightOn;return pvCurrentState(Array(6).fill(true),['pv1Pos','pv1Neg','pv2Pos','pv2Neg'].map(k=>pvduMcbState[k]),pvduFuseHolders.map(f=>f.isOpen),mountedSPDU.getSccMcbStates(),battery?[q('scc1').value,q('scc2').value]:[0,0]);}
+        function currentPvState(){const settings=learningLab.electricalSettings();const batteryConnected=settings.source&&bpncState.mcb125LeftOn&&bpncState.mcb125RightOn;return pvCurrentState(Array(6).fill(true),['pv1Pos','pv1Neg','pv2Pos','pv2Neg'].map(k=>pvduMcbState[k]),pvduFuseHolders.map(f=>f.isOpen),mountedSPDU.getSccMcbStates(),batteryConnected?[q('scc1').value,q('scc2').value]:[0,0],q('sun').value,50);}
         function meterReading(){
           if(meterMode==='ADC'){
             if(!clampedCable)return {value:'— A',hint:'Klik kanan dekat satu kabel, lalu pilih Jepit kabel. Kabel tanpa data arus tetap bisa dijepit.'};
@@ -12227,9 +12231,9 @@ return { group: spduGroup,
           if(meterMode==='CONT')return {value:connected?'TERSAMBUNG':'TERBUKA',hint:connected?'Kedua titik tersambung langsung dalam model.':'Tidak ada jalur langsung yang dimodelkan antara kedua titik.'};
           return {value:connected?'0 Ω':'OL',hint:connected?'Jalur ideal dalam model: 0 Ω.':'Terbuka atau nilai resistansi komponen belum dimodelkan.'};
         }
-        function refresh(){q('current-settings').hidden=meterMode!=='ADC';q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V DC',ADC:'A DC',CONT:'BEEP',OHM:'Ω'})[meterMode];panel.querySelector('.probe-row').hidden=meterMode==='ADC';panel.querySelector('#meter-probe-label').textContent=meterMode==='ADC'?'Kabel dijepit':'Titik probe';if(meterMode==='ADC'){panel.querySelector('.probe-row').hidden=false;q('black').textContent=clampedCable?.label||'Belum ada kabel';q('red').textContent='Rahang menjepit satu kabel';}else{q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';}panel.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===meterMode));const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
+        function refresh(){q('sun-value').textContent=q('sun').value+'%';q('current-settings').hidden=meterMode!=='ADC';q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';q('dial').textContent=({VDC:'V DC',ADC:'A DC',CONT:'BEEP',OHM:'Ω'})[meterMode];panel.querySelector('.probe-row').hidden=meterMode==='ADC';panel.querySelector('#meter-probe-label').textContent=meterMode==='ADC'?'Kabel dijepit':'Titik probe';if(meterMode==='ADC'){panel.querySelector('.probe-row').hidden=false;q('black').textContent=clampedCable?.label||'Belum ada kabel';q('red').textContent='Rahang menjepit satu kabel';}else{q('black').textContent=probes.black?.label||'Belum ditempel';q('red').textContent=probes.red?.label||'Belum ditempel';}panel.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===meterMode));const reading=meterReading();q('display').textContent=reading.value;q('hint').textContent=reading.hint;}
         function show(visible){panel.hidden=!visible;clampVisual.visible=visible&&meterMode==='ADC'&&!!clampedCable;mcbMarkers.visible=visible&&meterMode!=='ADC';probeVisuals.visible=visible&&meterMode!=='ADC';menu.hidden=true;toggle.classList.toggle('active',visible);toggle.setAttribute('aria-expanded',String(visible));}
-        toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{meterMode=button.dataset.mode;mcbMarkers.visible=meterMode!=='ADC';probeVisuals.visible=meterMode!=='ADC';syncClampVisual();refresh();});
+        toggle.onclick=()=>show(panel.hidden);q('close').onclick=()=>show(false);for(const id of ['sun','scc1','scc2'])q(id).addEventListener('input',refresh);panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{meterMode=button.dataset.mode;mcbMarkers.visible=meterMode!=='ADC';probeVisuals.visible=meterMode!=='ADC';syncClampVisual();refresh();});
         menu.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(candidate){if(button.dataset.probe==='clamp'){clampedCable=candidate;}else if(button.dataset.probe==='clear'){for(const color of ['black','red'])if(probes[color]?.id===candidate.id)probes[color]=null;}else probes[button.dataset.probe]=candidate;}menu.hidden=true;syncProbeVisuals();syncClampVisual();refresh();});
         renderer.domElement.addEventListener('contextmenu',event=>{
           if(panel.hidden)return;event.preventDefault();menu.hidden=true;
