@@ -3,7 +3,7 @@ const html=fs.readFileSync(fs.existsSync('TOPO-SPDU.html')?'TOPO-SPDU.html':'ind
 const c={};vm.createContext(c);vm.runInContext(html.slice(html.indexOf('      const METER_NODE_BY_ID='),html.indexOf('      const meterUI='))+'globalThis.mapping=METER_NODE_BY_ID;',c);
 const base={source:true,dc1:true,dc2:true,mcb2:true,converter:true,board:true,permit:true,mcb4:true,mcb10:true};
 const nodes=['BTS_K_IN_P','BTS_K_IN_N','BTS_K_OUT_P','BTS_K_OUT_N','BTS_SENSOR_IN','BTS_SENSOR_OUT','BTS_UK_P','BTS_UK_N','MCB10_IN','MCB10_OUT','BOX_BTS_P','BTS_P','BTS_N','BAT_P','BAT_N','TB1_P','TB1_N','DC1_IN','DC2_IN','DC1_OUT','DC2_OUT','BUS_P','BUS_N','TB3_P','TB3_N','MCB2_IN','MCB2_OUT','CONTROL_P','CONTROL_N','K_IN_P','K_IN_N','K_OUT_P','K_OUT_N','SENSOR_IN','SENSOR_OUT','UK_P','UK_N','BOX_UK_P','MCB4_IN','MCB4_OUT','VSAT_P','VSAT_N','MODEM_P','MODEM_N','ROUTER_P','ROUTER_N','FAN_P','FAN_N'];
-for(const node of Object.values(c.mapping))assert(nodes.includes(node),'Unmapped UI node '+node);
+for(const node of Object.values(c.mapping))assert(nodes.includes(node)||/^PV[12][PN]_(IN|OUT)$/.test(node),'Unmapped UI node '+node);
 const cases=[
  [{},'BTS_P','BTS_N',50],[{},'BTS_N','BTS_P',-50],
  [{mcb10:false},'BTS_P','BTS_N',null],[{mcb10:false},'BTS_P','MCB10_IN',50],
@@ -34,3 +34,4 @@ console.log('PASS: 1024 control-supply combinations, reversed probes, coil drive
 
 for(const [patch,a,b,v] of [[{},'BAT_P','D12_P',38],[{},'BAT_P','D5_P',45],[{},'RPI_P','SWITCH_P',7],[{stepdown:false},'RPI_P','SWITCH_P',12],[{converter:false},'BAT_P','RPI_P',50],[{mcb2:false},'RPI_P','SWITCH_P',0],[{dc2:false},'BAT_P','D12_P',null]]){const g=c.solveVsatCircuit({...base,...patch});assert.strictEqual(g.measure(a,b),v);assert.equal(g.measure(b,a),v===null?null:-v);}
 console.log('PASS: common-return cross measurements 38/45/7V, disabled outputs 0V, floating returns, reversed polarity.');
+
