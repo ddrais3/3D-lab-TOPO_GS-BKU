@@ -12082,7 +12082,7 @@ return { group: spduGroup,
           const m=/^PV([12])([PN])_(IN|OUT)$/.exec(n||'');if(m)return {group:Number(m[1])-1,pol:m[2],side:m[3]==='IN'?'source':'output'};return null;};
         const r=parse(red),b=parse(black);if(!r||!b)return null;if(r.group!==b.group)return null;
         const v=state.tpVoltage[r.group];
-        const active=node=>node.side==='source'?state.counts[node.group]>0:state.counts[node.group]>0&&mcbs[node.group*2]&&mcbs[node.group*2+1];
+        const active=node=>state.counts[node.group]>0&&(node.side==='source'||mcbs[node.group*2+(node.pol==='P'?0:1)]);
         if(!active(r)||!active(b))return null;
         const connected=(node)=>node.side==='source'||mcbs[node.group*2+(node.pol==='P'?0:1)];
         if(!connected(r)||!connected(b))return null;
