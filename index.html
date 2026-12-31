@@ -11982,7 +11982,7 @@ return { group: spduGroup,
       });
 
 
-      const METER_NODE_BY_ID=Object.freeze({'PWR-MCB-BTS-atas':'MCB10_IN','PWR-MCB-BTS-bawah':'MCB10_OUT','PWR-UK10-2':'BOX_BTS_P','SPDU-MCB2-bawah':'MCB2_IN','SPDU-MCB2-atas':'MCB2_OUT','PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'});
+      const METER_NODE_BY_ID=Object.freeze({'PWR-MCB-BTS-atas':'MCB10_IN','PWR-MCB-BTS-bawah':'MCB10_OUT','PWR-UK10-2':'BOX_BTS_P','SPDU-MCB2-bawah':'MCB2_IN','SPDU-MCB2-atas':'MCB2_OUT','PWR-MCB-DC1-bawah':'DC1_IN','PWR-MCB-DC1-atas':'DC1_OUT','PWR-MCB-DC2-bawah':'DC2_IN','PWR-MCB-DC2-atas':'DC2_OUT','PWR-MCB-PV1P-atas':'PV1P_IN','PWR-MCB-PV1P-bawah':'PV1P_OUT','PWR-MCB-PV1N-atas':'PV1N_IN','PWR-MCB-PV1N-bawah':'PV1N_OUT','PWR-MCB-PV2P-atas':'PV2P_IN','PWR-MCB-PV2P-bawah':'PV2P_OUT','PWR-MCB-PV2N-atas':'PV2N_IN','PWR-MCB-PV2N-bawah':'PV2N_OUT','PWR-MCB-VSAT-atas':'MCB4_IN','PWR-MCB-VSAT-bawah':'MCB4_OUT','PWR-TB-VSAT-NEG48':'VSAT_N','PWR-TB-VSAT-POS0':'VSAT_P','PWR-UK10-1':'BOX_UK_P'});
       // DC terminal graph: passive loads are not modelled as ideal shorts.
       function solveVsatCircuit(input){
         const parent=new Map();const root=n=>{if(!parent.has(n))parent.set(n,n);if(parent.get(n)!==n)parent.set(n,root(parent.get(n)));return parent.get(n);};
@@ -12076,6 +12076,17 @@ return { group: spduGroup,
         if(/12.*(?:CONNEX|Raspberry)|(?:CONNEX|Raspberry).*12/i.test(label))return result(rpi,'Input modul Raspberry Pi · asumsi 0,8 A pada 12V');
         if(/ground|GND/i.test(text))return result(0,'Grounding · kondisi normal tanpa gangguan');
         return null;
+      }
+      function measurePvVoltage(red,black,state,mcbs){
+        const parse=n=>{const tp=/^TP([12])_([PN])$/.exec(n||'');if(tp)return {group:Number(tp[1])-1,pol:tp[2],side:'source'};
+          const m=/^PV([12])([PN])_(IN|OUT)$/.exec(n||'');if(m)return {group:Number(m[1])-1,pol:m[2],side:m[3]==='IN'?'source':'output'};return null;};
+        const r=parse(red),b=parse(black);if(!r||!b)return null;if(r.group!==b.group)return null;
+        const v=state.tpVoltage[r.group];
+        const active=node=>node.side==='source'?state.counts[node.group]>0:state.counts[node.group]>0&&mcbs[node.group*2]&&mcbs[node.group*2+1];
+        if(!active(r)||!active(b))return null;
+        const connected=(node)=>node.side==='source'||mcbs[node.group*2+(node.pol==='P'?0:1)];
+        if(!connected(r)||!connected(b))return null;
+        return (r.pol==='P'?v:0)-(b.pol==='P'?v:0);
       }
       const meterUI=(()=>{
         const panel=document.createElement('section');panel.id='meter-ui';panel.hidden=true;
@@ -12196,11 +12207,11 @@ return { group: spduGroup,
           const nodeOf=point=>point.node||METER_NODE_BY_ID[point.id];
           const red=nodeOf(probes.red),black=nodeOf(probes.black);
           if(!red||!black)return {value:'—',hint:'Titik ini belum dipetakan pada rangkaian DC.'};
-          if(/^TP[12]_/.test(red)||/^TP[12]_/.test(black)){
-            if(meterMode!=='VDC')return {value:'—',hint:'TP PV saat ini mendukung tegangan DC.'};
-            if(red.slice(0,3)!==black.slice(0,3))return {value:'—',hint:'Pasang kedua probe pada pasangan +/− TP yang sama.'};
-            const v=currentPvState().tpVoltage[Number(red[2])-1],reading=(red.endsWith('_P')?v:0)-(black.endsWith('_P')?v:0);
-            return {value:reading.toFixed(1).replace('.',',')+' V',hint:'PV STC: 111,9 V saat mengambil daya; 138,6 V tanpa beban. Semua string terputus: 0 V asumsi simulasi.'};
+          if(/^(?:TP[12]_|PV[12][PN]_)/.test(red)||/^(?:TP[12]_|PV[12][PN]_)/.test(black)){
+            if(meterMode!=='VDC')return {value:'—',hint:'Jalur PV saat ini mendukung tegangan DC.'};
+            const pv=currentPvState(),mcbs=['pv1Pos','pv1Neg','pv2Pos','pv2Neg'].map(k=>pvduMcbState[k]);
+            const reading=measurePvVoltage(red,black,pv,mcbs);
+            return reading===null?{value:'—',hint:'Pasang probe pada TP/MCB satu kelompok PV yang masih tersambung. Terminal output MCB OFF mengambang.'}:{value:reading.toFixed(1).replace('.',',')+' V',hint:'PV STC: 111,9 V saat SCC mengambil daya; 138,6 V tanpa beban. Probe dibalik menghasilkan negatif.'};
           }
           const settings=learningLab.electricalSettings();
           const input={...settings,dc1:bpncState.mcb125LeftOn,dc2:bpncState.mcb125RightOn,mcb2:mountedSPDU.getControlMcbOn(),mcb4:vsatMcbFeedSource.userData.getOn(),mcb10:btsMcbFeedSource.userData.getOn()};
