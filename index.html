@@ -7365,6 +7365,9 @@ return { group: spduGroup,
             const heavyCable = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 22, 0.0044, 8, false), tm.wireMat);
             internalGroup.add(heavyCable);
 
+            // Measurement probes belong on the four exposed SCC power screws, not the rear TB.
+            pinGroup.userData.sccTestNode = `SCC${mpptId.endsWith('01') ? 1 : 2}_${tm.id.startsWith('PV') ? 'PV' : 'BATT'}_${tm.id.endsWith('P') ? 'P' : 'N'}`;
+            pinGroup.userData.sccTestLabel = `${sccLabel} ${tm.name} · pin daya depan`;
             registerInspectable(pinGroup, {
               id: `${mpptId}-${tm.id}`,
               sheet: 'SHEETS 22–26 / 40 • TERMINAL DAYA TRISTAR MPPT 60A',
@@ -7826,8 +7829,6 @@ return { group: spduGroup,
             });
 
             // Hoverable Pin ID & Label (PV +, PV -, BATT +, BATT -)
-            pinGroup.userData.sccTestNode = `SCC${isLeftFromRear ? 2 : 1}_${pin.num <= 2 ? 'PV' : 'BATT'}_${pin.isRed ? 'P' : 'N'}`;
-            pinGroup.userData.sccTestLabel = `SCC ${isLeftFromRear ? 2 : 1} ${pin.label} · terminal belakang`;
             registerInspectable(pinGroup, {
               id: `PWR-${tbCode}-SCC-P${pin.num}`,
               sheet: `SHEETS 22–26 / 40 • ${tbFullName} PIN #${pin.num}`,
@@ -12191,10 +12192,15 @@ return { group: spduGroup,
           marker.position.set(box.getCenter(new THREE.Vector3()).x,side==='atas'?box.max.y-0.004:box.min.y+0.004,box.max.z+0.012);
           marker.renderOrder=1001;marker.userData.meterPoint={id:id+'-'+side,node:METER_NODE_BY_ID[id+'-'+side],label:title+' · terminal '+side};mcbMarkers.add(marker);
         }});
-        function addTerminalPoint(node,label,position){const marker=new THREE.Mesh(new THREE.SphereGeometry(0.006,10,8),new THREE.MeshBasicMaterial({color:0x22d3a5,depthTest:false}));marker.position.copy(position);marker.renderOrder=1001;marker.userData.meterPoint={id:'NODE-'+node,node,label};mcbMarkers.add(marker);}
+        function addTerminalPoint(node,label,position){const marker=new THREE.Mesh(new THREE.SphereGeometry(0.006,10,8),new THREE.MeshBasicMaterial({color:0x22d3a5,depthTest:false}));marker.position.copy(position);marker.renderOrder=1001;marker.userData.meterPoint={id:'NODE-'+node,node,label};mcbMarkers.add(marker);return marker;}
         const pvPoints=[];scene.traverse(o=>{if(o.userData.pvTestNode)pvPoints.push({node:o.userData.pvTestNode,position:o.getWorldPosition(new THREE.Vector3())});});pvPoints.forEach(p=>addTerminalPoint(p.node,p.node.replace('_P',' (+)').replace('_N',' (−)'),p.position));
         mountedSPDU.measurementAnchors().forEach(p=>addTerminalPoint(p.node,p.label,p.position));
-        scene.traverse(o=>{if(o.userData.sccTestNode)addTerminalPoint(o.userData.sccTestNode,o.userData.sccTestLabel,o.getWorldPosition(new THREE.Vector3()));});
+        scene.traverse(o=>{if(o.userData.sccTestNode){
+          const pinFace=o.localToWorld(new THREE.Vector3(0,0,0.012));
+          const marker=addTerminalPoint(o.userData.sccTestNode,o.userData.sccTestLabel,pinFace);
+          marker.material.depthTest=true;
+          marker.renderOrder=0;
+        }});
         scene.traverse(o=>{const match=/^BPNC-TB1-BAT-(24|1)$/.exec(o.name||'');if(!match||!o.geometry?.parameters?.path)return;const pol=match[1]==='24'?'P':'N';addTerminalPoint('TB1_'+pol,'TB1 BPNC '+(pol==='P'?'(+)':'(−)'),o.localToWorld(o.geometry.parameters.path.getPoint(0)));addTerminalPoint('BAT_'+pol,'Ujung bank baterai '+(pol==='P'?'(+)':'(−)'),o.localToWorld(o.geometry.parameters.path.getPoint(1)));});
 
         for(const [device,prefix] of [['MODEM','PWR-HUGHES-'],['ROUTER','PWR-RTR-VSAT-LEAD-'],['FAN','PWR-FAN-VSAT-']]){
