@@ -11920,8 +11920,10 @@ return { group: spduGroup,
           hoverTooltip.style.top = `${Math.min(e.clientY + 14, window.innerHeight - 64)}px`;
           hoverTooltip.classList.remove('hidden');
           const clampCableHover = meterUI?.isClampMode?.() && !!hits[0].object.geometry?.parameters?.path;
-          document.body.style.cursor = measureMode ? 'crosshair' : clampCableHover ? 'default' : 'pointer';
+          const voltagePointHover = meterUI?.isVoltageMode?.() && (/^PWR-TP-0[12]$/.test(meta.id||'')||!!hits[0].object.userData.meterPoint);
+          document.body.style.cursor = measureMode || voltagePointHover ? 'crosshair' : clampCableHover ? 'default' : 'pointer';
           if (clampCableHover) renderer.domElement.style.cursor = 'default';
+          if (voltagePointHover) renderer.domElement.style.cursor = 'crosshair';
         } else {
           hoverTooltip.classList.add('hidden');
           document.body.style.cursor = measureMode ? 'crosshair' : 'default';
@@ -12231,7 +12233,7 @@ return { group: spduGroup,
           }
           const marker=meterMode==='ADC'?null:caster.intersectObjects(mcbMarkers.children,false)[0];const hits=caster.intersectObjects(inspectableObjects,false);const hit=marker||(meterMode==='ADC'?hits.find(h=>h.object.geometry?.parameters?.path&&clampDcReading(h.object.userData.inspectMeta?.id,{measure:()=>50})):hits[0]);if(!hit)return;
           const point=hit.object.userData.meterPoint,meta=hit.object.userData.inspectMeta;const cable=meterMode==='ADC'&&hit.object.geometry?.parameters?.path&&clampDcReading(meta?.id,{measure:()=>50});if(meterMode==='ADC'&&!cable)return;if(meterMode!=='ADC'&&!point&&!labelFor(meta))return;candidate=point?{...point,position:hit.object.getWorldPosition(new THREE.Vector3())}:{id:meta.id,node:METER_NODE_BY_ID[meta.id],label:labelFor(meta),position:hit.point.clone()};menu.querySelector('#meter-point-name').textContent=cable?cable.label:candidate.label;menu.querySelectorAll('[data-probe]').forEach(b=>b.hidden=meterMode==='ADC'?(b.dataset.probe!=='clamp'):(b.dataset.probe==='clamp'));menu.style.left=Math.min(event.clientX,innerWidth-210)+'px';menu.style.top=Math.min(event.clientY,innerHeight-160)+'px';menu.hidden=false;
-        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,pvState:currentPvState,isClampMode:()=>!panel.hidden&&meterMode==='ADC',update:()=>{if(!panel.hidden){syncProbeVisuals();syncClampVisual();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
+        });document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true;});refresh();return {show,pvState:currentPvState,isVoltageMode:()=>!panel.hidden&&meterMode==='VDC',isClampMode:()=>!panel.hidden&&meterMode==='ADC',update:()=>{if(!panel.hidden){syncProbeVisuals();syncClampVisual();const reading=meterReading();if(q('display').textContent!==reading.value||q('hint').textContent!==reading.hint)refresh();}}};
       })();
 
       const learningLab=(()=>{
